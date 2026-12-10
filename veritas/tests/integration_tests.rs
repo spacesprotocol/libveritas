@@ -6,7 +6,8 @@ use bitcoin::secp256k1::rand;
 use bitcoin::{BlockHash, OutPoint, ScriptBuf, Txid};
 use borsh::{BorshDeserialize, BorshSerialize};
 use libveritas::cert::{
-    Certificate, KeynameOut, KeynameSubtree, KeyHash, NumsSubtree, Signature, SpacesSubtree, Witness,
+    Certificate, KeyHash, KeynameOut, KeynameSubtree, NumsSubtree, Signature, SpacesSubtree,
+    Witness,
 };
 use libveritas::msg::{self, Message, QueryContext};
 use libveritas::{ProvableOption, SovereigntyState, Veritas, Zone, hash_signable_message};

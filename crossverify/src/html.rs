@@ -138,10 +138,7 @@ mod tests {
     fn x_oembed_paragraph() {
         let html = r#"<blockquote class="twitter-tweet"><p lang="en" dir="ltr">alice@bitcoin is my keyname. <a href="https://t.co/x">https://t.co/x</a></p>&mdash; Alice (@alice) <a href="https://x.com/alice/status/1">Nov 9</a></blockquote>"#;
         let p = first_paragraph(html).unwrap();
-        assert_eq!(
-            parse(p).text,
-            "alice@bitcoin is my keyname. https://t.co/x"
-        );
+        assert_eq!(parse(p).text, "alice@bitcoin is my keyname. https://t.co/x");
     }
 
     #[test]

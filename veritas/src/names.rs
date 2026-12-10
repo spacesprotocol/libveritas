@@ -295,7 +295,7 @@ impl Lookup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cert::{KeynameSubtree, KeyHash, Witness};
+    use crate::cert::{KeyHash, KeynameSubtree, Witness};
     use spacedb::NodeHasher;
     use spacedb::Sha256Hasher;
     use spacedb::subtree::{SubTree, ValueOrHash};

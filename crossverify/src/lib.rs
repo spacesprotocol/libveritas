@@ -27,8 +27,8 @@ pub mod check;
 pub mod claim;
 #[cfg(feature = "fetch")]
 pub mod fetch;
-mod keyname;
 mod html;
+mod keyname;
 pub mod matching;
 pub mod nostr;
 pub mod notary;

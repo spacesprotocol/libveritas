@@ -12,7 +12,9 @@ use bitcoin::secp256k1::Secp256k1;
 use bitcoin::secp256k1::rand::{self, SeedableRng};
 use bitcoin::{BlockHash, OutPoint, ScriptBuf, Txid};
 use borsh::{BorshDeserialize, BorshSerialize};
-use libveritas::cert::{KeynameOut, KeynameSubtree, KeyHash, NumsSubtree, Signature, SpacesSubtree};
+use libveritas::cert::{
+    KeyHash, KeynameOut, KeynameSubtree, NumsSubtree, Signature, SpacesSubtree,
+};
 use libveritas::msg::{self, ChainProof, Message};
 use libveritas::{ProvableOption, SovereigntyState, Veritas, Zone, hash_signable_message};
 use risc0_zkvm::{FakeReceipt, InnerReceipt, Receipt, ReceiptClaim};

@@ -6,7 +6,7 @@
 //! can flag sets omitted from the verified message, but does not perform ZK
 //! receipt verification.
 
-use crate::cert::{KeynameSubtree, KeyHash, NumsSubtree, NumsValue, SpacesSubtree, SpacesValue};
+use crate::cert::{KeyHash, KeynameSubtree, NumsSubtree, NumsValue, SpacesSubtree, SpacesValue};
 use crate::msg::{ChainProof, Message};
 use crate::{Veritas, compute_root_id, deserialize_hash, serialize_hash};
 use serde::{Deserialize, Serialize};

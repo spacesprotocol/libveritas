@@ -1338,13 +1338,12 @@ fn verify_temporary_keyname(
 ) -> Result<Zone, MessageError> {
     // Exclusion: the name must be provably absent. A leaf bound to a
     // different genesis key still means the name is taken.
-    let exists =
-        epoch_tree
-            .contains_name(&keyname.name)
-            .map_err(|e| MessageError::KeynameProofMalformed {
-                keyname: subject.to_string(),
-                reason: e.to_string(),
-            })?;
+    let exists = epoch_tree.contains_name(&keyname.name).map_err(|e| {
+        MessageError::KeynameProofMalformed {
+            keyname: subject.to_string(),
+            reason: e.to_string(),
+        }
+    })?;
 
     if exists {
         return Err(MessageError::KeynameAlreadyExists {
