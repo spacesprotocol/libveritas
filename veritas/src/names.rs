@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-/// Bidirectional name resolver for space handle hierarchies.
+/// Bidirectional name resolver for space keyname hierarchies.
 ///
 /// Handles the mapping between human-readable hierarchical names
 /// (e.g., `pancakes.nested1.alice@bitcoin`) and their flat on-chain
@@ -16,10 +16,10 @@ use std::sync::Mutex;
 /// - `flatten()`: deep human name → 2-label numeric (for building messages)
 /// - `expand()`: 2-label numeric → deep human name (for displaying zones)
 pub struct NameResolver {
-    /// Forward map: 2-label handle → numeric alias.
+    /// Forward map: 2-label keyname → numeric alias.
     /// e.g., `alice@bitcoin` → `#800-12-12`
     aliases: HashMap<SName, SLabel>,
-    /// Reverse map: numeric SLabel → human-readable handle.
+    /// Reverse map: numeric SLabel → human-readable keyname.
     /// e.g., `#800-12-12` → `alice@bitcoin`
     reverse: HashMap<SLabel, SName>,
 }
@@ -28,7 +28,7 @@ impl NameResolver {
     fn from_aliases(aliases: HashMap<SName, SLabel>) -> Self {
         let reverse = aliases
             .iter()
-            .map(|(handle, numeric)| (numeric.clone(), handle.clone()))
+            .map(|(keyname, numeric)| (numeric.clone(), keyname.clone()))
             .collect();
         Self { aliases, reverse }
     }
@@ -125,7 +125,7 @@ impl NameResolver {
         };
         let sub_str = subspace.to_string();
 
-        // Resolve the numeric space to a human-readable parent handle,
+        // Resolve the numeric space to a human-readable parent keyname,
         // recursively expanding if the parent is also numeric.
         let parent = match self.reverse.get(&space) {
             Some(p) => self.expand(p),
@@ -137,11 +137,11 @@ impl NameResolver {
         SName::from_str(&expanded).unwrap_or_else(|_| name.clone())
     }
 
-    /// Set human-readable handle names on zones.
-    /// `canonical` stays unchanged; `handle` gets the expanded form.
+    /// Set human-readable keynames on zones.
+    /// `canonical` stays unchanged; `keyname` gets the expanded form.
     pub fn expand_zones(&self, zones: &mut [Zone]) {
         for zone in zones {
-            zone.handle = self.expand(&zone.canonical);
+            zone.keyname = self.expand(&zone.canonical);
         }
     }
 }
@@ -161,7 +161,7 @@ struct LookupEntry {
     cursor: usize,
     /// The current space for the next lookup.
     space: SLabel,
-    /// Whether this entry's current handle has been fetched and has no more levels.
+    /// Whether this entry's current keyname has been fetched and has no more levels.
     done: bool,
 }
 
@@ -185,7 +185,7 @@ impl LookupEntry {
         })
     }
 
-    fn current_handle(&self) -> Option<SName> {
+    fn current_keyname(&self) -> Option<SName> {
         if self.labels.len() == 1 {
             return Some(SName::from(&self.space));
         }
@@ -203,7 +203,7 @@ struct LookupState {
     resolver: NameResolver,
 }
 
-/// Batched iterative resolver for nested handle names.
+/// Batched iterative resolver for nested keynames.
 ///
 /// Breaks down deep names into a sequence of 2-label lookups, batched by
 /// depth level. Uses `&self` throughout for FFI compatibility.
@@ -233,13 +233,13 @@ impl Lookup {
         }
     }
 
-    /// Returns the first batch of handles to look up.
+    /// Returns the first batch of keynames to look up.
     pub fn start(&self) -> Vec<SName> {
         let state = self.state.lock().unwrap();
         state
             .entries
             .iter()
-            .filter_map(|e| e.current_handle())
+            .filter_map(|e| e.current_keyname())
             .collect()
     }
 
@@ -265,10 +265,10 @@ impl Lookup {
             if entry.done {
                 continue;
             }
-            let Some(handle) = entry.current_handle() else {
+            let Some(keyname) = entry.current_keyname() else {
                 continue;
             };
-            let Some(zone) = zones.iter().find(|z| z.canonical == handle) else {
+            let Some(zone) = zones.iter().find(|z| z.canonical == keyname) else {
                 continue;
             };
             match &zone.alias {
@@ -281,11 +281,11 @@ impl Lookup {
             .entries
             .iter()
             .filter(|e| !e.done)
-            .filter_map(|e| e.current_handle())
+            .filter_map(|e| e.current_keyname())
             .collect()
     }
 
-    /// Expand zone handles using the alias map accumulated during resolution.
+    /// Expand zone keynames using the alias map accumulated during resolution.
     pub fn expand_zones(&self, zones: &mut [Zone]) {
         let state = self.state.lock().unwrap();
         state.resolver.expand_zones(zones);
@@ -295,7 +295,7 @@ impl Lookup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cert::{HandleSubtree, KeyHash, Witness};
+    use crate::cert::{KeyHash, KeynameSubtree, Witness};
     use spacedb::NodeHasher;
     use spacedb::Sha256Hasher;
     use spacedb::subtree::{SubTree, ValueOrHash};
@@ -334,13 +334,13 @@ mod tests {
         tree.insert(key, ValueOrHash::Value(value)).expect("insert");
     }
 
-    /// Create a leaf certificate for a handle with the given genesis_spk.
+    /// Create a leaf certificate for a keyname with the given genesis_spk.
     fn leaf_cert(name: &str, genesis_spk: ScriptBuf) -> Certificate {
         Certificate::new(
             SName::from_str(name).expect("valid name"),
             Witness::Leaf {
                 genesis_spk,
-                handles: HandleSubtree::empty(),
+                keynames: KeynameSubtree::empty(),
                 signature: None,
             },
         )
@@ -406,14 +406,14 @@ mod tests {
         assert_eq!(flattener.flatten(&deep), deep);
     }
 
-    fn make_zone(handle: &str, alias: Option<SNumeric>) -> Zone {
+    fn make_zone(keyname: &str, alias: Option<SNumeric>) -> Zone {
         use spaces_protocol::bitcoin::ScriptBuf;
-        let sname = SName::from_str(handle).unwrap();
+        let sname = SName::from_str(keyname).unwrap();
         Zone {
             anchor: 0,
             sovereignty: crate::SovereigntyState::Sovereign,
             canonical: sname.clone(),
-            handle: sname,
+            keyname: sname,
             alias: alias.map(|n| n.to_slabel()),
             script_pubkey: ScriptBuf::from_bytes(vec![0x51, 0x20, 0x00]),
             fallback_records: sip7::RecordSet::default(),
@@ -568,11 +568,11 @@ mod tests {
         let zones = vec![make_zone("alice@bitcoin", Some(SNumeric::new(800, 12, 12)))];
         let _ = lookup.advance(&zones);
 
-        // Now expand a zone with numeric handle
+        // Now expand a zone with numeric keyname
         let mut zones_to_expand = vec![make_zone("nested1#800-12-12", None)];
         lookup.expand_zones(&mut zones_to_expand);
         assert_eq!(
-            zones_to_expand[0].handle,
+            zones_to_expand[0].keyname,
             SName::from_str("nested1.alice@bitcoin").unwrap()
         );
     }

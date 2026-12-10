@@ -2,7 +2,7 @@
 //
 //   const zone = verified.zones()[0];
 //   const claims = zoneClaims(zone);
-//   const outcomes = await verifyClaims(claims, zone.handle, {
+//   const outcomes = await verifyClaims(claims, zone.keyname, {
 //     onResult: (i, outcome) => render(claims[i], outcome),
 //   });
 //
@@ -18,8 +18,8 @@ const MAX_BODY = 256 * 1024;
  * Check one claim. Resolves to its outcome; never rejects for network
  * errors (those come back as `{ status: "unavailable" }`).
  */
-export async function verifyClaim(claim, handle, options = {}) {
-  const check = new ClaimCheck(claim, handle, options.context);
+export async function verifyClaim(claim, keyname, options = {}) {
+  const check = new ClaimCheck(claim, keyname, options.context);
   try {
     let step = check.start();
     for (;;) {
@@ -38,18 +38,18 @@ export async function verifyClaim(claim, handle, options = {}) {
 }
 
 /**
- * Check several claims for one handle concurrently. Resolves to outcomes in
+ * Check several claims for one keyname concurrently. Resolves to outcomes in
  * the same order as `claims`; `options.onResult(index, outcome)` fires as
  * each one finishes, so badges can update without waiting for the slowest.
  */
-export async function verifyClaims(claims, handle, options = {}) {
+export async function verifyClaims(claims, keyname, options = {}) {
   const limit = Math.max(1, options.maxConcurrent ?? 8);
   const outcomes = new Array(claims.length);
   let next = 0;
   const worker = async () => {
     while (next < claims.length) {
       const i = next++;
-      outcomes[i] = await verifyClaim(claims[i], handle, options);
+      outcomes[i] = await verifyClaim(claims[i], keyname, options);
       options.onResult?.(i, outcomes[i]);
     }
   };

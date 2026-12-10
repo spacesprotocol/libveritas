@@ -81,7 +81,7 @@ fn trust_set_from_inner(ts: &libveritas::TrustSet) -> TrustSet {
 }
 
 fn parse_data_update(entry: &DataUpdateEntry) -> Result<builder::DataUpdateRequest, VeritasError> {
-    let handle = SName::from_str(&entry.name).map_err(|e| VeritasError::InvalidInput {
+    let keyname = SName::from_str(&entry.name).map_err(|e| VeritasError::InvalidInput {
         msg: format!("invalid name '{}': {}", entry.name, e),
     })?;
 
@@ -96,7 +96,7 @@ fn parse_data_update(entry: &DataUpdateEntry) -> Result<builder::DataUpdateReque
         .map(|b| sip7::RecordSet::new(b.clone()));
 
     Ok(builder::DataUpdateRequest {
-        handle,
+        keyname,
         records,
         delegate_records,
     })
@@ -115,7 +115,7 @@ pub struct Zone {
     pub anchor: u32,
     pub anchor_hash: Vec<u8>,
     pub sovereignty: String,
-    pub handle: String,
+    pub keyname: String,
     pub canonical: String,
     pub alias: Option<String>,
     pub script_pubkey: Vec<u8>,
@@ -131,7 +131,7 @@ fn zone_from_inner(z: &libveritas::Zone) -> Zone {
         anchor: z.anchor,
         anchor_hash: z.anchor_hash.to_vec(),
         sovereignty: z.sovereignty.to_string(),
-        handle: z.handle.to_string(),
+        keyname: z.keyname.to_string(),
         canonical: z.canonical.to_string(),
         alias: z.alias.as_ref().map(|a| a.to_string()),
         script_pubkey: z.script_pubkey.as_bytes().to_vec(),
@@ -162,8 +162,8 @@ fn zone_from_inner(z: &libveritas::Zone) -> Zone {
 }
 
 fn zone_to_inner(z: &Zone) -> Result<libveritas::Zone, VeritasError> {
-    let handle = SName::from_str(&z.handle).map_err(|e| VeritasError::InvalidInput {
-        msg: format!("invalid handle: {e}"),
+    let keyname = SName::from_str(&z.keyname).map_err(|e| VeritasError::InvalidInput {
+        msg: format!("invalid keyname: {e}"),
     })?;
     let canonical = SName::from_str(&z.canonical).map_err(|e| VeritasError::InvalidInput {
         msg: format!("invalid canonical: {e}"),
@@ -254,7 +254,7 @@ fn zone_to_inner(z: &Zone) -> Result<libveritas::Zone, VeritasError> {
             "pending" => libveritas::SovereigntyState::Pending,
             _ => libveritas::SovereigntyState::Dependent,
         },
-        handle,
+        keyname,
         canonical,
         alias,
         script_pubkey: ScriptBuf::from_bytes(z.script_pubkey.clone()),
@@ -286,11 +286,11 @@ impl QueryContext {
         }
     }
 
-    /// Add a handle to verify (e.g. "alice@bitcoin").
-    /// If no requests are added, all handles in the message are verified.
-    pub fn add_request(&self, handle: String) -> Result<(), VeritasError> {
-        let sname = SName::from_str(&handle).map_err(|e| VeritasError::InvalidInput {
-            msg: format!("invalid handle: {e}"),
+    /// Add a keyname to verify (e.g. "alice@bitcoin").
+    /// If no requests are added, all keynames in the message are verified.
+    pub fn add_request(&self, keyname: String) -> Result<(), VeritasError> {
+        let sname = SName::from_str(&keyname).map_err(|e| VeritasError::InvalidInput {
+            msg: format!("invalid keyname: {e}"),
         })?;
         self.inner.write().unwrap().add_request(sname);
         Ok(())
@@ -378,9 +378,9 @@ pub struct UnsignedRecordSet {
 
 #[uniffi::export]
 impl UnsignedRecordSet {
-    /// The original handle name (before flattening).
-    pub fn handle(&self) -> String {
-        self.inner.read().unwrap().handle.to_string()
+    /// The original keyname (before flattening).
+    pub fn keyname(&self) -> String {
+        self.inner.read().unwrap().keyname.to_string()
     }
 
     /// The canonical/flattened name.
@@ -454,7 +454,7 @@ impl MessageBuilder {
     }
 
     /// Add a .spacecert chain with records (sip7 wire bytes).
-    pub fn add_handle(
+    pub fn add_keyname(
         &self,
         chain_bytes: Vec<u8>,
         records_bytes: Vec<u8>,
@@ -472,7 +472,7 @@ impl MessageBuilder {
             .ok_or_else(|| VeritasError::InvalidInput {
                 msg: "builder already consumed by build()".to_string(),
             })?
-            .add_handle(chain, records);
+            .add_keyname(chain, records);
         Ok(())
     }
 
@@ -512,10 +512,10 @@ impl MessageBuilder {
         Ok(())
     }
 
-    /// Add records for a handle (sip7 wire bytes).
-    pub fn add_records(&self, handle: String, records_bytes: Vec<u8>) -> Result<(), VeritasError> {
-        let sname = SName::from_str(&handle).map_err(|e| VeritasError::InvalidInput {
-            msg: format!("invalid handle: {e}"),
+    /// Add records for a keyname (sip7 wire bytes).
+    pub fn add_records(&self, keyname: String, records_bytes: Vec<u8>) -> Result<(), VeritasError> {
+        let sname = SName::from_str(&keyname).map_err(|e| VeritasError::InvalidInput {
+            msg: format!("invalid keyname: {e}"),
         })?;
         let records = sip7::RecordSet::new(records_bytes);
         self.inner
@@ -635,7 +635,7 @@ pub enum Record {
     Sig {
         flags: u8,
         canonical: String,
-        handle: String,
+        keyname: String,
         sig: Vec<u8>,
     },
     Unknown {
@@ -665,7 +665,7 @@ pub enum ParsedRecord {
     Sig {
         flags: u8,
         canonical: String,
-        handle: String,
+        keyname: String,
         sig: Vec<u8>,
     },
     Malformed {
@@ -697,7 +697,7 @@ impl<'a> From<sip7::ParsedRecord<'a>> for ParsedRecord {
             sip7::ParsedRecord::Sig(sig) => ParsedRecord::Sig {
                 flags: sig.flags,
                 canonical: sig.canonical.to_owned().to_string(),
-                handle: sig.handle.to_owned().to_string(),
+                keyname: sig.handle.to_owned().to_string(),
                 sig: sig.sig.to_vec(),
             },
             sip7::ParsedRecord::Malformed { rtype, rdata } => ParsedRecord::Malformed {
@@ -722,12 +722,12 @@ impl From<sip7::Record> for Record {
             sip7::Record::Sig {
                 flags,
                 canonical,
-                handle,
+                handle: keyname,
                 sig,
             } => Record::Sig {
                 flags,
                 canonical: canonical.to_string(),
-                handle: handle.to_string(),
+                keyname: keyname.to_string(),
                 sig,
             },
             sip7::Record::Unknown { rtype, rdata } => Record::Unknown { rtype, rdata },
@@ -751,16 +751,16 @@ impl From<Record> for sip7::Record {
             Record::Sig {
                 flags,
                 canonical,
-                handle,
+                keyname,
                 sig,
             } => {
                 let canonical = SName::from_str(&canonical).expect("valid canonical");
-                let handle = if handle.is_empty() {
+                let keyname = if keyname.is_empty() {
                     SName::empty()
                 } else {
-                    SName::from_str(&handle).expect("valid handle")
+                    SName::from_str(&keyname).expect("valid keyname")
                 };
-                sip7::Record::sig(canonical, handle, sig, flags)
+                sip7::Record::sig(canonical, keyname, sig, flags)
             }
             Record::Unknown { rtype, rdata } => sip7::Record::unknown(rtype, rdata),
         }
@@ -915,7 +915,7 @@ impl VerifiedMessage {
     }
 }
 
-/// Batched iterative resolver for nested handle names.
+/// Batched iterative resolver for nested keynames.
 #[derive(uniffi::Object)]
 pub struct Lookup {
     inner: libveritas::names::Lookup,
@@ -923,7 +923,7 @@ pub struct Lookup {
 
 #[uniffi::export]
 impl Lookup {
-    /// Create a lookup from a list of handle name strings.
+    /// Create a lookup from a list of keyname strings.
     #[uniffi::constructor]
     pub fn new(names: Vec<String>) -> Result<Self, VeritasError> {
         let snames: Vec<SName> = names
@@ -939,13 +939,13 @@ impl Lookup {
         })
     }
 
-    /// Returns the first batch of handles to look up.
+    /// Returns the first batch of keynames to look up.
     pub fn start(&self) -> Vec<String> {
         self.inner.start().iter().map(|s| s.to_string()).collect()
     }
 
     /// Feed zones from a resolveAll response.
-    /// Returns the next batch of handles to look up (empty = done).
+    /// Returns the next batch of keynames to look up (empty = done).
     pub fn advance(&self, zones: Vec<Zone>) -> Result<Vec<String>, VeritasError> {
         let inner_zones: Vec<libveritas::Zone> =
             zones.iter().map(zone_to_inner).collect::<Result<_, _>>()?;
@@ -957,7 +957,7 @@ impl Lookup {
             .collect())
     }
 
-    /// Expand zone handles using the alias map accumulated during resolution.
+    /// Expand zone keynames using the alias map accumulated during resolution.
     pub fn expand_zones(&self, zones: Vec<Zone>) -> Result<Vec<Zone>, VeritasError> {
         let mut inner_zones: Vec<libveritas::Zone> =
             zones.iter().map(zone_to_inner).collect::<Result<_, _>>()?;

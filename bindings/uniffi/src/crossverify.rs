@@ -117,8 +117,8 @@ pub enum ClaimFailure {
     NotFound,
     /// The proof belongs to a different account (see `found`).
     AccountMismatch,
-    /// The account exists but doesn't point back at the handle.
-    HandleNotFound,
+    /// The account exists but doesn't point back at the keyname.
+    KeynameNotFound,
     BadResponse,
     BadNotaryProof,
 }
@@ -129,7 +129,7 @@ pub enum ClaimOutcome {
         platform: String,
         account: String,
         /// Where the link was found: bio, display_name, website, post,
-        /// bot_confirmation, well_known, handle_field.
+        /// bot_confirmation, well_known, keyname_field.
         source: String,
         via: ClaimVia,
         /// Stable platform ID when known (GitHub, Bluesky DID, ...).
@@ -169,7 +169,7 @@ impl From<cv::Outcome> for ClaimOutcome {
                     cv::Failure::AccountMismatch { found } => {
                         (ClaimFailure::AccountMismatch, Some(found))
                     }
-                    cv::Failure::HandleNotFound => (ClaimFailure::HandleNotFound, None),
+                    cv::Failure::KeynameNotFound => (ClaimFailure::KeynameNotFound, None),
                     cv::Failure::BadResponse(_) => (ClaimFailure::BadResponse, None),
                     cv::Failure::BadNotaryProof(_) => (ClaimFailure::BadNotaryProof, None),
                 };
@@ -253,18 +253,18 @@ pub struct ClaimCheck {
 
 #[uniffi::export]
 impl ClaimCheck {
-    /// `handle` is the verified zone's `handle`, never the SIG record's
-    /// handle field, which libveritas doesn't check.
+    /// `keyname` is the verified zone's `keyname`, never the SIG record's
+    /// keyname field, which libveritas doesn't check.
     #[uniffi::constructor]
     pub fn new(
         claim: Claim,
-        handle: String,
+        keyname: String,
         context: Option<ClaimContext>,
     ) -> Result<Self, VeritasError> {
         let parsed = cv::Claim::new(&claim.key, &claim.values).map_err(invalid)?;
         let ctx = context.unwrap_or_default().to_context()?;
-        let check = cv::Check::new(&parsed, &handle, &ctx)
-            .map_err(|e| invalid(format!("invalid handle {handle:?}: {e}")))?;
+        let check = cv::Check::new(&parsed, &keyname, &ctx)
+            .map_err(|e| invalid(format!("invalid keyname {keyname:?}: {e}")))?;
         Ok(ClaimCheck {
             inner: Mutex::new(check),
         })

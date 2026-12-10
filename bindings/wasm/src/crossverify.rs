@@ -131,7 +131,7 @@ enum OutcomeJs {
         issued_at: Option<u64>,
     },
     Failed {
-        /// no_proof, not_found, account_mismatch, handle_not_found,
+        /// no_proof, not_found, account_mismatch, keyname_not_found,
         /// bad_response or bad_notary_proof.
         reason: &'static str,
         message: String,
@@ -169,7 +169,7 @@ impl From<cv::Outcome> for OutcomeJs {
                     cv::Failure::NoProof => ("no_proof", None),
                     cv::Failure::NotFound => ("not_found", None),
                     cv::Failure::AccountMismatch { found } => ("account_mismatch", Some(found)),
-                    cv::Failure::HandleNotFound => ("handle_not_found", None),
+                    cv::Failure::KeynameNotFound => ("keyname_not_found", None),
                     cv::Failure::BadResponse(_) => ("bad_response", None),
                     cv::Failure::BadNotaryProof(_) => ("bad_notary_proof", None),
                 };
@@ -251,12 +251,12 @@ pub struct ClaimCheck {
 #[wasm_bindgen]
 impl ClaimCheck {
     /// `claim` is from `parseClaim` / `zoneClaims` (only `key` and `values`
-    /// are read). `handle` is the verified zone's handle (`zone.handle`),
-    /// never the SIG record's handle field, which libveritas doesn't check.
+    /// are read). `keyname` is the verified zone's keyname (`zone.keyname`),
+    /// never the SIG record's keyname field, which libveritas doesn't check.
     /// `context` optionally overrides `{ trustedNotaries: hex[],
     /// nostrRelays, githubToken }`.
     #[wasm_bindgen(constructor)]
-    pub fn new(claim: JsValue, handle: &str, context: JsValue) -> Result<ClaimCheck, JsError> {
+    pub fn new(claim: JsValue, keyname: &str, context: JsValue) -> Result<ClaimCheck, JsError> {
         let c: ClaimJs = from_js(&claim, "claim")?;
         let claim = cv::Claim::new(&c.key, &c.values).map_err(|e| JsError::new(&e.to_string()))?;
         let ctx = if context.is_undefined() || context.is_null() {
@@ -265,8 +265,8 @@ impl ClaimCheck {
             from_js(&context, "context")?
         }
         .into_context()?;
-        let inner = cv::Check::new(&claim, handle, &ctx)
-            .map_err(|e| JsError::new(&format!("invalid handle {handle:?}: {e}")))?;
+        let inner = cv::Check::new(&claim, keyname, &ctx)
+            .map_err(|e| JsError::new(&format!("invalid keyname {keyname:?}: {e}")))?;
         Ok(ClaimCheck { inner })
     }
 

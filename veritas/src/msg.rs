@@ -1,4 +1,4 @@
-use crate::cert::{Certificate, HandleSubtree, NumsSubtree, Signature, SpacesSubtree, Witness};
+use crate::cert::{Certificate, KeynameSubtree, NumsSubtree, Signature, SpacesSubtree, Witness};
 use crate::{MessageError, Zone};
 use borsh::{BorshDeserialize, BorshSerialize};
 use risc0_zkvm::Receipt;
@@ -13,10 +13,10 @@ use std::io::{Read, Write};
 
 /// Context for a verification query.
 ///
-/// Contains the handles to verify and any zones the caller knows about.
+/// Contains the keynames to verify and any zones the caller knows about.
 /// Zones are used for parent lookups and `is_better_than` comparison.
 pub struct QueryContext {
-    /// Handles to verify. Empty = verify all handles in the message.
+    /// Keynames to verify. Empty = verify all keynames in the message.
     pub requests: Vec<SName>,
     /// Known zones - parents, leaves, any zones the caller has.
     pub zones: Vec<Zone>,
@@ -45,14 +45,14 @@ impl QueryContext {
         }
     }
 
-    /// Add a handle to the request list.
-    pub fn add_request(&mut self, handle: SName) {
-        if !self.requests.iter().any(|h| h == &handle) {
-            self.requests.push(handle);
+    /// Add a keyname to the request list.
+    pub fn add_request(&mut self, keyname: SName) {
+        if !self.requests.iter().any(|h| h == &keyname) {
+            self.requests.push(keyname);
         }
     }
 
-    /// Add a zone to the context. Replaces if handle already exists.
+    /// Add a zone to the context. Replaces if keyname already exists.
     pub fn add_zone(&mut self, zone: Zone) {
         if let Some(existing) = self
             .zones
@@ -65,14 +65,14 @@ impl QueryContext {
         }
     }
 
-    /// Check if a handle is requested (empty requests = want all).
-    pub fn wants(&self, handle: &SName) -> bool {
-        self.requests.is_empty() || self.requests.iter().any(|h| h == handle)
+    /// Check if a keyname is requested (empty requests = want all).
+    pub fn wants(&self, keyname: &SName) -> bool {
+        self.requests.is_empty() || self.requests.iter().any(|h| h == keyname)
     }
 
-    /// Get a zone by canonical handle.
-    pub fn get_zone(&self, handle: &SName) -> Option<&Zone> {
-        self.zones.iter().find(|z| &z.canonical == handle)
+    /// Get a zone by canonical keyname.
+    pub fn get_zone(&self, keyname: &SName) -> Option<&Zone> {
+        self.zones.iter().find(|z| &z.canonical == keyname)
     }
 
     /// Get the parent (root) zone for a space.
@@ -85,7 +85,7 @@ impl QueryContext {
     }
 }
 
-/// A certificate message for verifying space ownership and handle bindings.
+/// A certificate message for verifying space ownership and keyname bindings.
 ///
 /// Contains a chain anchor, shared on-chain proofs, and per-space data.
 /// Multiple spaces can share the same chain proofs for efficient batching.
@@ -134,13 +134,13 @@ impl Message {
                 false => bundle.records = Some(data),
             },
             Some(name) => {
-                if let Some(handle) = bundle
+                if let Some(keyname) = bundle
                     .epochs
                     .iter_mut()
-                    .flat_map(|e| e.handles.iter_mut())
+                    .flat_map(|e| e.keynames.iter_mut())
                     .find(|h| h.name == name)
                 {
-                    handle.records = Some(data);
+                    keyname.records = Some(data);
                 }
             }
         }
@@ -184,27 +184,27 @@ impl Message {
         }
         for leaf in leaf_certs {
             let root = leaf.subject.space().unwrap();
-            let (genesis_spk, handles, signature) = match leaf.witness {
+            let (genesis_spk, keynames, signature) = match leaf.witness {
                 Witness::Root { .. } => continue,
                 Witness::Leaf {
                     genesis_spk,
-                    handles,
+                    keynames,
                     signature,
-                } => (genesis_spk, handles, signature),
+                } => (genesis_spk, keynames, signature),
             };
             let Some(bundle) = bundles.get_mut(&root) else {
                 continue;
             };
-            let epoch_root = handles.compute_root().expect("todo bubble error");
+            let epoch_root = keynames.compute_root().expect("todo bubble error");
             match bundle
                 .epochs
                 .iter_mut()
                 .find(|e| e.tree.compute_root().unwrap() == epoch_root)
             {
                 Some(e) => {
-                    let subtree = std::mem::replace(&mut e.tree, HandleSubtree::empty());
-                    e.tree = subtree.merge(handles).expect("todo bubble error");
-                    e.handles.push(Handle {
+                    let subtree = std::mem::replace(&mut e.tree, KeynameSubtree::empty());
+                    e.tree = subtree.merge(keynames).expect("todo bubble error");
+                    e.keynames.push(Keyname {
                         name: leaf.subject.subspace().unwrap(),
                         genesis_spk,
                         records: None,
@@ -212,8 +212,8 @@ impl Message {
                     });
                 }
                 None => bundle.epochs.push(Epoch {
-                    tree: handles,
-                    handles: vec![Handle {
+                    tree: keynames,
+                    keynames: vec![Keyname {
                         name: leaf.subject.subspace().unwrap(),
                         genesis_spk,
                         records: None,
@@ -238,7 +238,7 @@ pub struct ChainProof {
     pub nums: NumsSubtree,
 }
 
-/// Per-space data: ZK receipt, signed records, and handle epochs.
+/// Per-space data: ZK receipt, signed records, and keyname epochs.
 #[derive(Clone)]
 pub struct Bundle {
     /// Space subject (e.g., `@bitcoin`, `#222-2-2`).
@@ -252,7 +252,7 @@ pub struct Bundle {
     pub records: Option<sip7::RecordSet>,
     /// Delegate-signed records (RecordSet with embedded Sig record).
     pub delegate_records: Option<sip7::RecordSet>,
-    /// Handle epochs, each corresponding to a committed state root.
+    /// Keyname epochs, each corresponding to a committed state root.
     pub epochs: Vec<Epoch>,
 }
 
@@ -266,17 +266,17 @@ impl Bundle {
     }
 }
 
-/// Handle tree snapshot at a specific commitment.
+/// Keyname tree snapshot at a specific commitment.
 #[derive(Clone)]
 pub struct Epoch {
-    /// Merkle proof for handles (inclusion or exclusion).
-    pub tree: HandleSubtree,
-    pub handles: Vec<Handle>,
+    /// Merkle proof for keynames (inclusion or exclusion).
+    pub tree: KeynameSubtree,
+    pub keynames: Vec<Keyname>,
 }
 
-/// A handle being proven within an epoch.
+/// A keyname being proven within an epoch.
 #[derive(Clone, Serialize, Deserialize)]
-pub struct Handle {
+pub struct Keyname {
     /// Subname (e.g., "alice" for "alice@bitcoin").
     pub name: Subname,
     /// Genesis script pubkey.
@@ -287,13 +287,13 @@ pub struct Handle {
     pub signature: Option<Signature>,
 }
 
-impl Handle {
+impl Keyname {
     pub fn from_slice(bytes: &[u8]) -> Result<Self, std::io::Error> {
         borsh::from_slice(bytes)
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
-        borsh::to_vec(self).expect("handle serialization should not fail")
+        borsh::to_vec(self).expect("keyname serialization should not fail")
     }
 }
 
@@ -330,8 +330,8 @@ pub fn verify_records(
 
 /// An unsigned record set pending signature.
 pub struct UnsignedRecordSet {
-    /// Original handle name (e.g., `example.alice@bitcoin`).
-    pub handle: SName,
+    /// Original keyname (e.g., `example.alice@bitcoin`).
+    pub keyname: SName,
     /// Canonical/flattened name (e.g., `example#800-12-12`).
     pub canonical: SName,
     /// Sig record flags (e.g., `SIG_PRIMARY_ZONE`).
@@ -351,7 +351,7 @@ impl UnsignedRecordSet {
         // to strip the sig bytes, leaving only the header.
         let dummy = Record::sig(
             self.canonical.clone(),
-            self.handle.clone(),
+            self.keyname.clone(),
             vec![0u8; 64],
             self.flags,
         )
@@ -373,7 +373,7 @@ impl UnsignedRecordSet {
         let mut buf = self.records.signable().bytes.to_vec();
         let r = Record::sig(
             self.canonical.clone(),
-            self.handle.clone(),
+            self.keyname.clone(),
             signature,
             self.flags,
         )
@@ -466,19 +466,19 @@ impl BorshDeserialize for Bundle {
 impl BorshSerialize for Epoch {
     fn serialize<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         BorshSerialize::serialize(&self.tree, writer)?;
-        BorshSerialize::serialize(&self.handles, writer)
+        BorshSerialize::serialize(&self.keynames, writer)
     }
 }
 
 impl BorshDeserialize for Epoch {
     fn deserialize_reader<R: Read>(reader: &mut R) -> std::io::Result<Self> {
-        let tree = HandleSubtree::deserialize_reader(reader)?;
-        let handles = Vec::<Handle>::deserialize_reader(reader)?;
-        Ok(Epoch { tree, handles })
+        let tree = KeynameSubtree::deserialize_reader(reader)?;
+        let keynames = Vec::<Keyname>::deserialize_reader(reader)?;
+        Ok(Epoch { tree, keynames })
     }
 }
 
-impl BorshSerialize for Handle {
+impl BorshSerialize for Keyname {
     fn serialize<W: Write>(&self, writer: &mut W) -> std::io::Result<()> {
         BorshSerialize::serialize(&self.name, writer)?;
         BorshSerialize::serialize(&self.genesis_spk.as_bytes().to_vec(), writer)?;
@@ -488,14 +488,14 @@ impl BorshSerialize for Handle {
     }
 }
 
-impl BorshDeserialize for Handle {
+impl BorshDeserialize for Keyname {
     fn deserialize_reader<R: Read>(reader: &mut R) -> std::io::Result<Self> {
         let name = Subname::deserialize_reader(reader)?;
         let spk_bytes: Vec<u8> = Vec::deserialize_reader(reader)?;
         let genesis_spk = ScriptBuf::from_bytes(spk_bytes);
         let records_bytes: Option<Vec<u8>> = Option::<Vec<u8>>::deserialize_reader(reader)?;
         let signature = Option::<Signature>::deserialize_reader(reader)?;
-        Ok(Handle {
+        Ok(Keyname {
             name,
             genesis_spk,
             records: records_bytes.map(sip7::RecordSet::new),

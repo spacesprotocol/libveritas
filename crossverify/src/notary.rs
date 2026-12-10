@@ -3,7 +3,7 @@
 //!
 //! A notary checks the platform and signs an [`Attestation`]: *at
 //! `issued_at`, account `account_id` on `platform`, named `username`,
-//! pointed at `handle`*. Only what the record set doesn't already say is
+//! pointed at `keyname`*. Only what the record set doesn't already say is
 //! stored. The proof is appended to the claim record as a value:
 //!
 //! ```text
@@ -11,9 +11,9 @@
 //! ```
 //!
 //! The platform comes from the record key, the username from the record's
-//! first value and the handle from the verified zone (`Zone::handle`). The verifier
+//! first value and the keyname from the verified zone (`Zone::keyname`). The verifier
 //! rebuilds the signed message from them, so a proof moved to another
-//! record, handle or username fails. The notary key isn't stored either: the
+//! record, keyname or username fails. The notary key isn't stored either: the
 //! verifier tries each key it trusts.
 //!
 //! Stored bytes (base64url, no padding, after `notary:`):
@@ -26,13 +26,13 @@
 //!
 //! ```text
 //! version u8 | platform u8 | source u8 | issued_at u64 BE | account_id u64 BE
-//! | handle_len u8 | handle | username_len u8 | username
+//! | keyname_len u8 | keyname | username_len u8 | username
 //! ```
 //!
 //! CompactSize is Bitcoin's, as in SIP-7: minimal encodings only. The
 //! username is in [`Platform::normalize_username`] form.
 
-use crate::handle::{Handle, HandleError};
+use crate::keyname::{Keyname, KeynameError};
 use crate::platform::Platform;
 
 use base64::Engine;
@@ -55,7 +55,7 @@ pub const SIGHASH_TAG: &[u8] = b"crossverify/notary/v1";
 
 const SIG_LEN: usize = 64;
 
-/// Where on the platform the handle was found. Notary proofs sign it;
+/// Where on the platform the keyname was found. Notary proofs sign it;
 /// direct checks report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -72,9 +72,9 @@ pub enum Source {
     BotConfirmation = 5,
     /// A website's `/.well-known/spaces.txt`.
     WellKnown = 6,
-    /// A field that exists to name the handle (the `handle` field of a
-    /// Nostr profile, NIP-SPACES).
-    HandleField = 7,
+    /// A field that exists to name the keyname (the `keyname` field of a
+    /// Nostr profile, NIP-KEYNAMES).
+    KeynameField = 7,
 }
 
 impl Source {
@@ -85,7 +85,7 @@ impl Source {
         Source::Post,
         Source::BotConfirmation,
         Source::WellKnown,
-        Source::HandleField,
+        Source::KeynameField,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -96,7 +96,7 @@ impl Source {
             Source::Post => "post",
             Source::BotConfirmation => "bot_confirmation",
             Source::WellKnown => "well_known",
-            Source::HandleField => "handle_field",
+            Source::KeynameField => "keyname_field",
         }
     }
 
@@ -118,7 +118,7 @@ pub struct Attestation {
     pub source: Source,
     /// Unix seconds when the notary checked the platform.
     pub issued_at: u64,
-    pub handle: Handle,
+    pub keyname: Keyname,
     /// Canonical username ([`Platform::normalize_username`]).
     pub username: String,
     /// Stable numeric account ID. Renames don't change it.
@@ -151,9 +151,9 @@ pub enum Error {
     NonMinimalInteger,
     UnsupportedVersion(u8),
     UnknownSource(u8),
-    InvalidHandle(HandleError),
+    InvalidKeyname(KeynameError),
     InvalidUsername,
-    /// No trusted notary signed this proof for this platform, handle and
+    /// No trusted notary signed this proof for this platform, keyname and
     /// username: tampered, moved to another record, or signed by an
     /// untrusted key.
     NotVerified,
@@ -169,11 +169,11 @@ impl fmt::Display for Error {
             Error::NonMinimalInteger => write!(f, "non-minimal integer encoding"),
             Error::UnsupportedVersion(v) => write!(f, "unsupported proof version {v}"),
             Error::UnknownSource(s) => write!(f, "unknown source {s}"),
-            Error::InvalidHandle(e) => write!(f, "invalid handle: {e}"),
+            Error::InvalidKeyname(e) => write!(f, "invalid keyname: {e}"),
             Error::InvalidUsername => write!(f, "invalid username for this platform"),
             Error::NotVerified => write!(
                 f,
-                "not signed by a trusted notary for this account and handle"
+                "not signed by a trusted notary for this account and keyname"
             ),
         }
     }
@@ -257,18 +257,18 @@ impl<'a> Reader<'a> {
 impl Attestation {
     /// The bytes that get hashed and signed.
     pub fn signed_message(&self) -> Vec<u8> {
-        let handle = self.handle.as_str().as_bytes();
+        let keyname = self.keyname.as_str().as_bytes();
         let username = self.username.as_bytes();
-        let mut out = Vec::with_capacity(21 + handle.len() + username.len());
+        let mut out = Vec::with_capacity(21 + keyname.len() + username.len());
         out.push(VERSION);
         out.push(self.platform as u8);
         out.push(self.source as u8);
         out.extend_from_slice(&self.issued_at.to_be_bytes());
         out.extend_from_slice(&self.account_id.to_be_bytes());
-        // Handles are at most a few labels of 62 bytes and usernames at most
+        // Keynames are at most a few labels of 62 bytes and usernames at most
         // 39, so both fit a u8 length; `sign` rejects anything longer.
-        out.push(handle.len() as u8);
-        out.extend_from_slice(handle);
+        out.push(keyname.len() as u8);
+        out.extend_from_slice(keyname);
         out.push(username.len() as u8);
         out.extend_from_slice(username);
         out
@@ -294,8 +294,8 @@ impl Attestation {
         {
             return Err(Error::InvalidUsername);
         }
-        if self.handle.as_str().len() > u8::MAX as usize {
-            return Err(Error::InvalidHandle(HandleError::LabelTooLong));
+        if self.keyname.as_str().len() > u8::MAX as usize {
+            return Err(Error::InvalidKeyname(KeynameError::LabelTooLong));
         }
         let msg = Message::from_digest(self.sighash());
         let sig = secp.sign_schnorr_with_aux_rand(&msg, keypair, aux_rand);
@@ -359,17 +359,17 @@ impl NotaryProof {
 
     /// Check the proof for the claim it was found in: `platform` from the
     /// record key, `username` from the record's first value (any form
-    /// [`Platform::normalize_username`] accepts), `handle` the name
-    /// libveritas verified the record set for (`Zone::handle`, not the SIG
-    /// record's unchecked handle field).
+    /// [`Platform::normalize_username`] accepts), `keyname` the name
+    /// libveritas verified the record set for (`Zone::keyname`, not the SIG
+    /// record's unchecked keyname field).
     pub fn verify(
         &self,
         platform: Platform,
-        handle: &str,
+        keyname: &str,
         username: &str,
         trusted: &[[u8; 32]],
     ) -> Result<Verified, Error> {
-        let handle = Handle::parse(handle).map_err(Error::InvalidHandle)?;
+        let keyname = Keyname::parse(keyname).map_err(Error::InvalidKeyname)?;
         let username = platform
             .normalize_username(username)
             .ok_or(Error::InvalidUsername)?;
@@ -377,7 +377,7 @@ impl NotaryProof {
             platform,
             source: self.source,
             issued_at: self.issued_at,
-            handle,
+            keyname,
             username,
             account_id: self.account_id,
         };
@@ -415,7 +415,7 @@ mod tests {
             platform: Platform::Telegram,
             source: Source::BotConfirmation,
             issued_at: 1_794_078_176,
-            handle: Handle::parse("buffrr@bitcoin").unwrap(),
+            keyname: Keyname::parse("buffrr@bitcoin").unwrap(),
             username: "buffrr".into(),
             account_id: 1_122_981_952,
         }
@@ -454,11 +454,11 @@ mod tests {
     }
 
     #[test]
-    fn bound_to_platform_handle_username_and_key() {
+    fn bound_to_platform_keyname_username_and_key() {
         let (p, pk) = proof(1);
         let (_, _, other) = keypair(2);
-        let ok = |platform, handle, user, keys: &[[u8; 32]]| {
-            p.verify(platform, handle, user, keys).is_ok()
+        let ok = |platform, keyname, user, keys: &[[u8; 32]]| {
+            p.verify(platform, keyname, user, keys).is_ok()
         };
         assert!(ok(Platform::Telegram, "buffrr@bitcoin", "buffrr", &[pk]));
         assert!(!ok(Platform::X, "buffrr@bitcoin", "buffrr", &[pk]));

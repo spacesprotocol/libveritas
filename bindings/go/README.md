@@ -1,6 +1,6 @@
 # libveritas-go
 
-Go bindings for [libveritas](https://github.com/spacesprotocol/libveritas) — stateless verification for Bitcoin handles using the [Spaces protocol](https://spacesprotocol.org).
+Go bindings for [libveritas](https://github.com/spacesprotocol/libveritas) — stateless verification for Bitcoin keynames using the [Spaces protocol](https://spacesprotocol.org).
 
 ## Installation
 
@@ -32,7 +32,7 @@ func main() {
 
     fmt.Printf("Anchors: %d .. %d\n", v.OldestAnchor(), v.NewestAnchor())
 
-    // Build query context (empty = verify all handles)
+    // Build query context (empty = verify all keynames)
     ctx := veritas.NewQueryContext()
 
     // Verify a message
@@ -48,7 +48,7 @@ func main() {
 
     // Inspect verified zones
     for _, zone := range result.Zones() {
-        fmt.Printf("%s -> %s\n", zone.Handle(), zone.Sovereignty())
+        fmt.Printf("%s -> %s\n", zone.Keyname(), zone.Sovereignty())
     }
 }
 ```

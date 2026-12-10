@@ -60,7 +60,7 @@ impl Platform {
 
     /// Whether clients check this platform themselves. Notary proofs are
     /// never accepted for these: falling back to a notary snapshot would let
-    /// a revoked link (handle removed from the bio) or a blocked request
+    /// a revoked link (keyname removed from the bio) or a blocked request
     /// (forced "unavailable") downgrade the check to a stale attestation.
     /// Only Telegram and Instagram, which have no keyless way to check, use
     /// notary proofs.

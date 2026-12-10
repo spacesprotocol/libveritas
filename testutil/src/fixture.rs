@@ -1,5 +1,5 @@
-use crate::{TestChain, TestDelegatedSpace, TestHandleTree};
-use libveritas::cert::{HandleSubtree, NumsSubtree, SpacesSubtree};
+use crate::{TestChain, TestDelegatedSpace, TestKeynameTree};
+use libveritas::cert::{KeynameSubtree, NumsSubtree, SpacesSubtree};
 use libveritas::msg::{Bundle, ChainProof};
 use libveritas::{SovereigntyState, Veritas, msg};
 use spacedb::subtree::SubTree;
@@ -20,39 +20,39 @@ pub struct Fixture {
     pub steps: Vec<Step>,
 }
 
-pub struct HandleStates {
-    /// Handles in each commitment, indexed by commitment number
+pub struct KeynameStates {
+    /// Keynames in each commitment, indexed by commitment number
     pub commits: Vec<Vec<&'static str>>,
-    /// Handles staged but not yet committed
+    /// Keynames staged but not yet committed
     pub staged: Vec<&'static str>,
     /// Number of finalized commitments
     pub finalized_count: usize,
 }
 
-impl HandleStates {
-    /// All committed handles (any commitment)
+impl KeynameStates {
+    /// All committed keynames (any commitment)
     pub fn all_committed(&self) -> Vec<&'static str> {
         self.commits.iter().flatten().copied().collect()
     }
 
-    /// Handles in a specific commitment
+    /// Keynames in a specific commitment
     pub fn in_commit(&self, index: usize) -> &[&'static str] {
         self.commits.get(index).map(|v| v.as_slice()).unwrap_or(&[])
     }
 
-    /// Is this handle committed (in any commitment)?
-    pub fn is_committed(&self, handle: &str) -> bool {
-        self.commits.iter().flatten().any(|&h| h == handle)
+    /// Is this keyname committed (in any commitment)?
+    pub fn is_committed(&self, keyname: &str) -> bool {
+        self.commits.iter().flatten().any(|&h| h == keyname)
     }
 
-    /// Is this handle staged (not yet committed)?
-    pub fn is_staged(&self, handle: &str) -> bool {
-        self.staged.contains(&handle)
+    /// Is this keyname staged (not yet committed)?
+    pub fn is_staged(&self, keyname: &str) -> bool {
+        self.staged.contains(&keyname)
     }
 
-    /// Which commitment contains this handle? None if staged/not found.
-    pub fn commit_index(&self, handle: &str) -> Option<usize> {
-        self.commits.iter().position(|c| c.contains(&handle))
+    /// Which commitment contains this keyname? None if staged/not found.
+    pub fn commit_index(&self, keyname: &str) -> Option<usize> {
+        self.commits.iter().position(|c| c.contains(&keyname))
     }
 
     /// Latest commitment index (None if no commits)
@@ -78,19 +78,19 @@ impl HandleStates {
         self.commits.len() > self.finalized_count
     }
 
-    /// Does this handle need a receipt when verified?
-    /// (Handles in commitment > 0 need receipt verification)
-    pub fn needs_receipt(&self, handle: &str) -> bool {
-        self.commit_index(handle).map(|i| i > 0).unwrap_or(false)
+    /// Does this keyname need a receipt when verified?
+    /// (Keynames in commitment > 0 need receipt verification)
+    pub fn needs_receipt(&self, keyname: &str) -> bool {
+        self.commit_index(keyname).map(|i| i > 0).unwrap_or(false)
     }
 
-    /// Expected sovereignty for a committed handle
-    pub fn sovereignty(&self, handle: &str) -> Option<SovereigntyState> {
-        if self.staged.iter().find(|&&s| s == handle).is_some() {
+    /// Expected sovereignty for a committed keyname
+    pub fn sovereignty(&self, keyname: &str) -> Option<SovereigntyState> {
+        if self.staged.iter().find(|&&s| s == keyname).is_some() {
             return Some(SovereigntyState::Dependent);
         }
 
-        let commit_idx = self.commit_index(handle)?;
+        let commit_idx = self.commit_index(keyname)?;
         if commit_idx < self.finalized_count {
             Some(SovereigntyState::Sovereign)
         } else {
@@ -107,8 +107,8 @@ impl Fixture {
         }
     }
 
-    pub fn stage(mut self, handles: &'static [&'static str]) -> Self {
-        self.steps.push(Step::Stage(handles));
+    pub fn stage(mut self, keynames: &'static [&'static str]) -> Self {
+        self.steps.push(Step::Stage(keynames));
         self
     }
 
@@ -127,16 +127,16 @@ impl Fixture {
         self
     }
 
-    /// Analyze steps to determine handle states
-    pub fn handle_states(&self) -> HandleStates {
+    /// Analyze steps to determine keyname states
+    pub fn keyname_states(&self) -> KeynameStates {
         let mut commits: Vec<Vec<&'static str>> = vec![];
         let mut staged: Vec<&'static str> = vec![];
         let mut finalized_count: usize = 0;
 
         for step in &self.steps {
             match step {
-                Step::Stage(handles) => {
-                    staged.extend(*handles);
+                Step::Stage(keynames) => {
+                    staged.extend(*keynames);
                 }
                 Step::Commit => {
                     commits.push(std::mem::take(&mut staged));
@@ -147,7 +147,7 @@ impl Fixture {
             }
         }
 
-        HandleStates {
+        KeynameStates {
             commits,
             staged,
             finalized_count,
@@ -201,20 +201,20 @@ pub struct FixtureRunner {
     pub fixture: Fixture,
     pub step: std::vec::IntoIter<Step>,
     pub space: TestDelegatedSpace,
-    pub handles: TestHandleTree,
+    pub keynames: TestKeynameTree,
     pub anchors: Vec<RootAnchor>,
 }
 
 impl FixtureRunner {
     pub fn new(state: &mut ChainState, fixture: Fixture) -> Self {
         let space = state.chain.add_space_with_delegation(fixture.name);
-        let handles = TestHandleTree::new(&space);
+        let keynames = TestKeynameTree::new(&space);
         Self {
             step: fixture.steps.clone().into_iter(),
             space,
             fixture,
             anchors: vec![],
-            handles,
+            keynames,
         }
     }
 
@@ -228,28 +228,28 @@ impl FixtureRunner {
         };
 
         let space_label = self.space.space.label();
-        for c in &mut self.handles.commitments {
+        for c in &mut self.keynames.commitments {
             bundle.receipt = c.receipt.clone();
             let mut epoch = msg::Epoch {
-                tree: HandleSubtree(c.handle_tree.clone()),
-                handles: vec![],
+                tree: KeynameSubtree(c.keyname_tree.clone()),
+                keynames: vec![],
             };
-            for handle in c.handles.values_mut() {
-                let signer = SName::join(&handle.name, &space_label).expect("join handle name");
+            for keyname in c.keynames.values_mut() {
+                let signer = SName::join(&keyname.name, &space_label).expect("join keyname");
                 // Add some off-chain data
-                handle.set_records(
+                keyname.set_records(
                     sip7::RecordSet::pack(vec![sip7::Record::txt(
                         "name",
-                        &[&handle.name.to_string()],
+                        &[&keyname.name.to_string()],
                     )])
                     .expect("pack records"),
                     &signer,
                 );
 
-                epoch.handles.push(msg::Handle {
-                    name: handle.name.clone(),
-                    genesis_spk: handle.genesis_spk.clone(),
-                    records: handle.records.clone(),
+                epoch.keynames.push(msg::Keyname {
+                    name: keyname.name.clone(),
+                    genesis_spk: keyname.genesis_spk.clone(),
+                    records: keyname.records.clone(),
                     signature: None,
                 })
             }
@@ -257,30 +257,30 @@ impl FixtureRunner {
         }
 
         let mut empty_epoch = msg::Epoch {
-            tree: HandleSubtree(SubTree::empty()),
-            handles: vec![],
+            tree: KeynameSubtree(SubTree::empty()),
+            keynames: vec![],
         };
         let staging = bundle.epochs.last_mut().unwrap_or(&mut empty_epoch);
 
-        for staged in self.handles.staged.values_mut() {
-            let signer = SName::join(&staged.handle.name, &space_label).expect("join handle name");
+        for staged in self.keynames.staged.values_mut() {
+            let signer = SName::join(&staged.keyname.name, &space_label).expect("join keyname");
             // add some off-chain data
-            staged.handle.set_records(
+            staged.keyname.set_records(
                 sip7::RecordSet::pack(vec![sip7::Record::txt(
                     "name",
-                    &[&staged.handle.name.to_string()],
+                    &[&staged.keyname.name.to_string()],
                 )])
                 .expect("pack records"),
                 &signer,
             );
-            staging.handles.push(msg::Handle {
-                name: staged.handle.name.clone(),
-                genesis_spk: staged.handle.genesis_spk.clone(),
-                records: staged.handle.records.clone(),
+            staging.keynames.push(msg::Keyname {
+                name: staged.keyname.name.clone(),
+                genesis_spk: staged.keyname.genesis_spk.clone(),
+                records: staged.keyname.records.clone(),
                 signature: Some(staged.signature),
             })
         }
-        if !empty_epoch.handles.is_empty() {
+        if !empty_epoch.keynames.is_empty() {
             bundle.epochs.push(empty_epoch);
         }
         bundle
@@ -291,11 +291,11 @@ impl FixtureRunner {
         match &step {
             Step::Stage(stage) => {
                 for &name in *stage {
-                    self.handles.add_handle(name);
+                    self.keynames.add_keyname(name);
                 }
             }
             Step::Commit => {
-                self.handles.commit(&mut state.chain);
+                self.keynames.commit(&mut state.chain);
                 state.anchors.push(state.chain.current_root_anchor())
             }
             Step::Finalize => {
@@ -314,17 +314,17 @@ impl FixtureRunner {
 // FIXTURES
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// No commitments, just staged handles. Temp certs need no exclusion proof.
+/// No commitments, just staged keynames. Temp certs need no exclusion proof.
 pub fn staged_only() -> Fixture {
     Fixture::new("@staged").stage(&["alice", "bob"])
 }
 
-/// Single commitment, not yet finalized. Handles are Pending.
+/// Single commitment, not yet finalized. Keynames are Pending.
 pub fn single_commit_pending() -> Fixture {
     Fixture::new("@pending").stage(&["alice", "bob"]).commit()
 }
 
-/// Single commitment, finalized. Handles are Sovereign. No receipt needed.
+/// Single commitment, finalized. Keynames are Sovereign. No receipt needed.
 pub fn single_commit_finalized() -> Fixture {
     Fixture::new("@sovereign")
         .stage(&["alice", "bob"])
@@ -353,7 +353,7 @@ pub fn two_commits_both_finalized() -> Fixture {
         .finalize()
 }
 
-/// Finalized commit + new staged handle (for temp cert with exclusion proof).
+/// Finalized commit + new staged keyname (for temp cert with exclusion proof).
 pub fn finalized_with_staged() -> Fixture {
     Fixture::new("@finalized-staged")
         .stage(&["alice"])
@@ -362,7 +362,7 @@ pub fn finalized_with_staged() -> Fixture {
         .stage(&["bob"])
 }
 
-/// Kitchen sink: multiple commitments, mixed finality, plus staged handles.
+/// Kitchen sink: multiple commitments, mixed finality, plus staged keynames.
 /// - Commit 0 (finalized): alice, bob
 /// - Commit 1 (finalized): charlie, dave
 /// - Commit 2 (pending):   eve, frank
@@ -389,8 +389,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_handle_states_staged_only() {
-        let states = staged_only().handle_states();
+    fn test_keyname_states_staged_only() {
+        let states = staged_only().keyname_states();
 
         assert_eq!(states.commits.len(), 0);
         assert_eq!(states.staged, vec!["alice", "bob"]);
@@ -400,8 +400,8 @@ mod tests {
     }
 
     #[test]
-    fn test_handle_states_single_commit_finalized() {
-        let states = single_commit_finalized().handle_states();
+    fn test_keyname_states_single_commit_finalized() {
+        let states = single_commit_finalized().keyname_states();
 
         assert_eq!(states.commits.len(), 1);
         assert_eq!(states.in_commit(0), &["alice", "bob"]);
@@ -416,8 +416,8 @@ mod tests {
     }
 
     #[test]
-    fn test_handle_states_two_commits_second_pending() {
-        let states = two_commits_second_pending().handle_states();
+    fn test_keyname_states_two_commits_second_pending() {
+        let states = two_commits_second_pending().keyname_states();
 
         assert_eq!(states.commits.len(), 2);
         assert_eq!(states.finalized_count, 1);
@@ -441,8 +441,8 @@ mod tests {
     }
 
     #[test]
-    fn test_handle_states_kitchen_sink() {
-        let states = kitchen_sink().handle_states();
+    fn test_keyname_states_kitchen_sink() {
+        let states = kitchen_sink().keyname_states();
 
         assert_eq!(states.commits.len(), 3);
         assert_eq!(states.finalized_count, 2);

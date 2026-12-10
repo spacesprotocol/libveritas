@@ -6,7 +6,7 @@
 //! can flag sets omitted from the verified message, but does not perform ZK
 //! receipt verification.
 
-use crate::cert::{HandleSubtree, KeyHash, NumsSubtree, NumsValue, SpacesSubtree, SpacesValue};
+use crate::cert::{KeyHash, KeynameSubtree, NumsSubtree, NumsValue, SpacesSubtree, SpacesValue};
 use crate::msg::{ChainProof, Message};
 use crate::{Veritas, compute_root_id, deserialize_hash, serialize_hash};
 use serde::{Deserialize, Serialize};
@@ -81,14 +81,16 @@ pub struct AnchorInfo {
 pub enum ZoneKind {
     Space,
     Numeric,
-    Handle,
+    #[serde(alias = "handle")]
+    Keyname,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct ZoneInspect {
-    pub handle: String,
+    #[serde(alias = "handle")]
+    pub keyname: String,
     pub kind: ZoneKind,
-    /// For handles, the parent space (e.g. "@bitcoin").
+    /// For keynames, the parent space (e.g. "@bitcoin").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     /// Finality state this zone resolves to (sovereign / pending / dependent).
@@ -155,8 +157,9 @@ pub struct RecordSummary {
     pub flags: u8,
     /// Canonical name the signature commits to.
     pub canonical: String,
-    /// Human-readable handle name the signature commits to.
-    pub handle: String,
+    /// Human-readable keyname the signature commits to.
+    #[serde(alias = "handle")]
+    pub keyname: String,
     /// Signature status against the resolved signer key. `Invalid` sets are
     /// omitted from the verified message — this is the only place their
     /// presence is surfaced.
@@ -182,7 +185,8 @@ pub enum SigStatus {
 pub enum TreeKind {
     SpacesRoot,
     NumsRoot,
-    HandlesRoot,
+    #[serde(alias = "handles_root")]
+    KeynamesRoot,
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug)]
@@ -197,15 +201,17 @@ pub enum ProofPurpose {
     /// Commitment record (state_root → prev_root + rolling_hash).
     Commitment,
     /// NumOut keyed by the parent's own num_id — proves whether the parent
-    /// has a registered delegate (the signing authority for temporary handles).
+    /// has a registered delegate (the signing authority for temporary keynames).
     DelegateLookup,
-    /// NumOut keyed by a handle's genesis num_id — proves key rotation
-    /// (the handle's current script pubkey may differ from genesis).
+    /// NumOut keyed by a keyname's genesis num_id — proves key rotation
+    /// (the keyname's current script pubkey may differ from genesis).
     KeyRotation,
-    /// Handle inclusion in the operator's epoch handles tree.
-    HandleInclusion,
-    /// Handle exclusion (temporary cert) in the epoch handles tree.
-    HandleExclusion,
+    /// Keyname inclusion in the operator's epoch keynames tree.
+    #[serde(alias = "handle_inclusion")]
+    KeynameInclusion,
+    /// Keyname exclusion (temporary cert) in the epoch keynames tree.
+    #[serde(alias = "handle_exclusion")]
+    KeynameExclusion,
 }
 
 /// How the walk for a queried key terminated.
@@ -254,7 +260,7 @@ pub struct ProofPath {
 pub struct CommitmentMeta {
     /// Block height the commitment was made at.
     pub block_height: u32,
-    /// The committed handles-tree root (also this epoch's handles root).
+    /// The committed keynames-tree root (also this epoch's keynames root).
     #[serde(
         serialize_with = "serialize_hash",
         deserialize_with = "deserialize_hash"
@@ -268,7 +274,7 @@ pub struct CommitmentMeta {
         deserialize_with = "crate::deserialize_option_hash"
     )]
     pub prev_root: Option<Hash>,
-    /// A genesis (first) commitment proves its handles directly — no ZK
+    /// A genesis (first) commitment proves its keynames directly — no ZK
     /// receipt is required. Later epochs need a fold/step proof of the
     /// `prev_root → state_root` transition.
     pub genesis: bool,
@@ -293,7 +299,7 @@ pub struct LeafInfo {
     )]
     pub value_hash: Hash,
     /// Decoded type when recognizable: "SpaceOut" | "NumOut" | "Commitment"
-    /// | "CommitmentTip" | "HandleOut" | "Unknown".
+    /// | "CommitmentTip" | "KeynameOut" | "Unknown".
     pub value_kind: String,
     /// For a NumOut leaf: whether the num is spent (dormant, rebindable).
     /// Dormant nums still resolve, so this is informational.
@@ -490,7 +496,7 @@ fn record_summary(
         seq: records.seq().unwrap_or(0),
         flags: sig.flags,
         canonical: sig.canonical.to_string(),
-        handle: sig.handle.to_string(),
+        keyname: sig.handle.to_string(),
         signature,
     })
 }
@@ -509,8 +515,8 @@ fn classify_value(bytes: &[u8]) -> &'static str {
     if borsh::from_slice::<Commitment>(bytes).is_ok() {
         return "Commitment";
     }
-    if crate::cert::HandleOut::from_slice(bytes).is_ok() {
-        return "HandleOut";
+    if crate::cert::KeynameOut::from_slice(bytes).is_ok() {
+        return "KeynameOut";
     }
     "Unknown"
 }
@@ -551,7 +557,7 @@ fn commitment_path(
     let mut path = make_path(
         TreeKind::NumsRoot,
         ProofPurpose::Commitment,
-        Some(TreeKind::HandlesRoot),
+        Some(TreeKind::KeynamesRoot),
         nums_root,
         &chain.nums.0.root,
         key,
@@ -631,10 +637,10 @@ fn parent_script_pubkey(
 
 /// Proof paths for a parent (space or numeric), split by audience.
 ///
-/// `identity` (UTXO ownership + delegate lookup) is shared onto every handle
-/// zone under the parent — handles need it to prove ownership and the signer.
+/// `identity` (UTXO ownership + delegate lookup) is shared onto every keyname
+/// zone under the parent — keynames need it to prove ownership and the signer.
 /// `tip` (commitment tip pointer + tip commitment) describes the parent's own
-/// committed state and stays on the parent zone only; handle zones instead
+/// committed state and stays on the parent zone only; keyname zones instead
 /// carry their own epoch's commitment.
 struct ParentPaths {
     identity: Vec<ProofPath>,
@@ -693,7 +699,7 @@ fn paths_for_parent(
 
     // Delegate lookup: the parent's own spk keyed by num_id. Mirrors
     // `find_num(parent.script_pubkey)` in verification — proves whether the
-    // parent has a registered delegate (the signer for temporary handles).
+    // parent has a registered delegate (the signer for temporary keynames).
     if let Some(nums_root_h) = nums_root {
         if let Some(spk) = parent_script_pubkey(chain, space) {
             let num_id = NumId::from_spk::<KeyHash>(spk);
@@ -736,19 +742,19 @@ fn paths_for_parent(
     Ok(ParentPaths { identity, tip })
 }
 
-/// Build the path for a handle in the operator's epoch handles tree.
-fn handle_path(
-    handles_root: Hash,
-    epoch_tree: &HandleSubtree,
+/// Build the path for a keyname in the operator's epoch keynames tree.
+fn keyname_path(
+    keynames_root: Hash,
+    epoch_tree: &KeynameSubtree,
     name: &spaces_protocol::sname::Subname,
     matched_kind: ProofPurpose,
 ) -> Result<ProofPath, InspectError> {
     let key = Sha256Hasher::hash(name.as_slabel().as_ref());
     make_path(
-        TreeKind::HandlesRoot,
+        TreeKind::KeynamesRoot,
         matched_kind,
         None,
-        handles_root,
+        keynames_root,
         &epoch_tree.0.root,
         key,
     )
@@ -776,7 +782,7 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
 
     for bundle in &msg.spaces {
         let space = &bundle.subject;
-        let parent_handle = SName::from_space(space);
+        let parent_keyname = SName::from_space(space);
 
         let receipt = bundle.receipt.as_ref().and_then(receipt_info);
         let receipt_final_root = receipt.as_ref().map(|r| r.final_root);
@@ -801,7 +807,7 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
         // Parent zone (the space itself): identity + its own tip commitment.
         // The space is on-chain, so it is always Sovereign (matching verify).
         zones.push(ZoneInspect {
-            handle: parent_handle.to_string(),
+            keyname: parent_keyname.to_string(),
             kind: if space.is_numeric() {
                 ZoneKind::Numeric
             } else {
@@ -814,24 +820,24 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
                 owner: bundle
                     .records
                     .as_ref()
-                    .and_then(|r| record_summary(r, owner_spk.as_ref(), &parent_handle)),
+                    .and_then(|r| record_summary(r, owner_spk.as_ref(), &parent_keyname)),
                 delegate: bundle
                     .delegate_records
                     .as_ref()
-                    .and_then(|r| record_summary(r, delegate_spk.as_ref(), &parent_handle)),
+                    .and_then(|r| record_summary(r, delegate_spk.as_ref(), &parent_keyname)),
             },
             paths: parent_paths.all(),
         });
 
-        // Handle zones (per epoch, per handle)
+        // Keyname zones (per epoch, per keyname)
         for epoch in &bundle.epochs {
-            let handles_root = match epoch.tree.compute_root() {
+            let keynames_root = match epoch.tree.compute_root() {
                 Ok(r) => r,
                 Err(_) => continue,
             };
 
             // Per-epoch commitment path: dates this epoch and links its
-            // handles_root to the on-chain commitment (mirrors the
+            // keynames_root to the on-chain commitment (mirrors the
             // find_commitment(space, epoch_root) that verification does per
             // epoch). Empty (dependent) epochs have no commitment. This is
             // the epoch's own commitment, which for older epochs differs from
@@ -842,7 +848,7 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
                 Some(commitment_path(
                     &msg.chain,
                     space,
-                    handles_root,
+                    keynames_root,
                     nums_root_h,
                     receipt_final_root,
                 )?)
@@ -850,36 +856,36 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
                 None
             };
 
-            // This epoch's commitment height, for handle sovereignty. Empty
+            // This epoch's commitment height, for keyname sovereignty. Empty
             // (dependent) epochs have no commitment.
             let epoch_height = if epoch.tree.0.is_empty() {
                 None
             } else {
                 msg.chain
                     .nums
-                    .find_commitment(space, handles_root)
+                    .find_commitment(space, keynames_root)
                     .ok()
                     .flatten()
                     .map(|c| c.block_height)
             };
 
-            for h in &epoch.handles {
+            for h in &epoch.keynames {
                 let purpose = if h.signature.is_some() {
-                    ProofPurpose::HandleExclusion
+                    ProofPurpose::KeynameExclusion
                 } else {
-                    ProofPurpose::HandleInclusion
+                    ProofPurpose::KeynameInclusion
                 };
-                // Handle zone: parent identity (ownership + delegate) plus this
+                // Keyname zone: parent identity (ownership + delegate) plus this
                 // epoch's own commitment — not the parent's tip commitment.
                 let mut paths = parent_paths.identity.clone();
                 if let Some(path) = &epoch_commitment_path {
                     paths.push(path.clone());
                 }
-                if let Ok(path) = handle_path(handles_root, &epoch.tree, &h.name, purpose) {
+                if let Ok(path) = keyname_path(keynames_root, &epoch.tree, &h.name, purpose) {
                     paths.push(path);
                 }
 
-                // Key rotation lookup (final handle only): nums tree by num_id.
+                // Key rotation lookup (final keyname only): nums tree by num_id.
                 if h.signature.is_none() {
                     if let Some(nums_root_h) = anchor.nums_root {
                         let num_id = NumId::from_spk::<KeyHash>(h.genesis_spk.clone());
@@ -901,9 +907,9 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
                     Err(_) => continue,
                 };
 
-                // Sovereignty mirrors verification: temporary handles and
-                // handles in an empty (uncommitted) epoch are Dependent;
-                // committed handles inherit their epoch's finality.
+                // Sovereignty mirrors verification: temporary keynames and
+                // keynames in an empty (uncommitted) epoch are Dependent;
+                // committed keynames inherit their epoch's finality.
                 let sovereignty = if h.signature.is_some() || epoch.tree.0.is_empty() {
                     crate::SovereigntyState::Dependent
                 } else {
@@ -912,9 +918,9 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
                         .unwrap_or(crate::SovereigntyState::Pending)
                 };
 
-                // Record signer key, mirroring verify_{temporary,final}_handle:
-                // temporary handles are signed by the genesis key; final
-                // handles by the rotated key from the nums tree (genesis
+                // Record signer key, mirroring verify_{temporary,final}_keyname:
+                // temporary keynames are signed by the genesis key; final
+                // keynames by the rotated key from the nums tree (genesis
                 // fallback when no rotation is present).
                 let record_spk = if h.signature.is_some() {
                     Some(h.genesis_spk.clone())
@@ -929,9 +935,9 @@ pub fn inspect(veritas: &Veritas, msg: &Message) -> Result<InspectReport, Inspec
                 };
 
                 zones.push(ZoneInspect {
-                    handle: subject.to_string(),
-                    kind: ZoneKind::Handle,
-                    parent: Some(parent_handle.to_string()),
+                    keyname: subject.to_string(),
+                    kind: ZoneKind::Keyname,
+                    parent: Some(parent_keyname.to_string()),
                     sovereignty: Some(sovereignty),
                     receipt: None,
                     records: RecordsInfo {

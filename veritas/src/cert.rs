@@ -136,11 +136,11 @@ impl CertificateChain {
     }
 }
 
-/// Offline certificate for space handle ownership.
+/// Offline certificate for space keyname ownership.
 ///
 /// Contains data not recoverable from on-chain state:
 /// - ZK receipt (root certs, from the operator)
-/// - Handle subtree proofs (from the operator's off-chain tree)
+/// - Keyname subtree proofs (from the operator's off-chain tree)
 /// - Signatures and identity information
 ///
 /// On-chain proofs (spaces tree, nums tree) are recovered from a
@@ -148,14 +148,14 @@ impl CertificateChain {
 ///
 /// Types:
 /// - **Root** (`Witness::Root`) — top-level spaces (e.g., `@bitcoin`)
-/// - **Leaf** (`Witness::Leaf`) — handles under a space (e.g., `alice@bitcoin`)
+/// - **Leaf** (`Witness::Leaf`) — keynames under a space (e.g., `alice@bitcoin`)
 ///   - Final: committed to the operator's tree (inclusion proof)
 ///   - Temporary: authorized by parent signature (exclusion proof)
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Certificate {
     /// Certificate format version for future compatibility.
     pub version: u8,
-    /// The space handle this certificate attests to.
+    /// The space keyname this certificate attests to.
     pub subject: SName,
     /// The witness proving this certificate's validity.
     pub witness: Witness,
@@ -171,17 +171,18 @@ pub enum Witness {
         /// than the certificate's `commitment_root` (recursive coverage).
         receipt: Option<Receipt>,
     },
-    /// Leaf certificate for a delegated handle.
+    /// Leaf certificate for a delegated keyname.
     Leaf {
-        /// The genesis script pubkey the handle was initialized with.
+        /// The genesis script pubkey the keyname was initialized with.
         /// This key may have been rotated on-chain since creation.
         genesis_spk: ScriptBuf,
-        /// Handle subtree proof:
+        /// Keyname subtree proof:
         /// - For final certs (signature is None): inclusion proof
         /// - For temporary certs (signature is Some): exclusion proof
-        handles: HandleSubtree,
+        #[serde(alias = "handles")]
+        keynames: KeynameSubtree,
         /// Present for temporary certificates — a schnorr signature from
-        /// the parent delegate/owner authorizing this handle.
+        /// the parent delegate/owner authorizing this keyname.
         /// None for final certificates (committed to operator's tree).
         signature: Option<Signature>,
     },
@@ -251,7 +252,7 @@ pub trait ChainProofRequestUtils {
     fn add(&mut self, cert: &Certificate);
     fn from_certificates<'a>(certs: impl Iterator<Item = &'a Certificate>) -> Self;
 
-    fn add_subtree(&mut self, space: &SLabel, handles: &HandleSubtree);
+    fn add_subtree(&mut self, space: &SLabel, keynames: &KeynameSubtree);
 
     fn add_space(&mut self, space: SLabel);
 
@@ -298,12 +299,12 @@ impl ChainProofRequestUtils for ChainProofRequest {
             }
             Witness::Leaf {
                 genesis_spk,
-                handles,
+                keynames,
                 ..
             } => {
                 // Commitment key for epoch root (only if tree is non-empty)
-                if !handles.0.is_empty() {
-                    if let Ok(root) = handles.compute_root() {
+                if !keynames.0.is_empty() {
+                    if let Ok(root) = keynames.compute_root() {
                         let ck = CommitmentKey::new::<KeyHash>(&space, root);
                         if !self
                             .nums
@@ -340,10 +341,10 @@ impl ChainProofRequestUtils for ChainProofRequest {
         req
     }
 
-    /// Add keys from a handle subtree for a space.
+    /// Add keys from a keyname subtree for a space.
     ///
     /// Iterates the subtree to extract genesis_spk values and compute num ID keys.
-    fn add_subtree(&mut self, space: &SLabel, handles: &HandleSubtree) {
+    fn add_subtree(&mut self, space: &SLabel, keynames: &KeynameSubtree) {
         // Space proof (named spaces go in spaces tree, numeric in nums tree)
         self.add_space(space.clone());
 
@@ -357,12 +358,12 @@ impl ChainProofRequestUtils for ChainProofRequest {
             self.nums.push(NumKeyKind::CommitmentTip(registry_key));
         }
 
-        if handles.0.is_empty() {
+        if keynames.0.is_empty() {
             return;
         }
 
         // Commitment key for subtree root
-        if let Ok(root) = handles.compute_root() {
+        if let Ok(root) = keynames.compute_root() {
             let ck = CommitmentKey::new::<KeyHash>(space, root);
             if !self
                 .nums
@@ -373,10 +374,10 @@ impl ChainProofRequestUtils for ChainProofRequest {
             }
         }
 
-        // NumId keys from all handles in subtree
-        for (_, value) in handles.0.iter() {
-            if let Ok(handle_out) = HandleOut::from_slice(value) {
-                let num_id = NumId::from_spk::<KeyHash>(handle_out.spk);
+        // NumId keys from all keynames in subtree
+        for (_, value) in keynames.0.iter() {
+            if let Ok(keyname_out) = KeynameOut::from_slice(value) {
+                let num_id = NumId::from_spk::<KeyHash>(keyname_out.spk);
                 if !self
                     .nums
                     .iter()
@@ -445,7 +446,7 @@ pub struct SpacesSubtree(pub SubTree<Sha256Hasher>);
 #[derive(Clone, BorshSerialize, BorshDeserialize)]
 pub struct NumsSubtree(pub SubTree<Sha256Hasher>);
 #[derive(Clone, BorshSerialize, BorshDeserialize)]
-pub struct HandleSubtree(pub SubTree<Sha256Hasher>);
+pub struct KeynameSubtree(pub SubTree<Sha256Hasher>);
 
 pub enum SpacesValue {
     UTXO(SpaceOut),
@@ -460,16 +461,16 @@ pub enum NumsValue {
     Unknown(Vec<u8>),
 }
 
-/// A handle entry in the handle subtree: name + genesis script pubkey.
+/// A keyname entry in the keyname subtree: name + genesis script pubkey.
 #[derive(Clone)]
-pub struct HandleOut {
+pub struct KeynameOut {
     pub name: SLabel,
     pub spk: ScriptBuf,
 }
 
-impl HandleOut {
+impl KeynameOut {
     pub fn to_vec(&self) -> Vec<u8> {
-        borsh::to_vec(self).expect("handle out serialization should not fail")
+        borsh::to_vec(self).expect("keyname out serialization should not fail")
     }
 
     pub fn from_slice(bytes: &[u8]) -> Result<Self, std::io::Error> {
@@ -477,25 +478,25 @@ impl HandleOut {
     }
 }
 
-impl BorshSerialize for HandleOut {
+impl BorshSerialize for KeynameOut {
     fn serialize<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<()> {
         BorshSerialize::serialize(&self.name, writer)?;
         BorshSerialize::serialize(&self.spk.as_bytes().to_vec(), writer)
     }
 }
 
-impl BorshDeserialize for HandleOut {
+impl BorshDeserialize for KeynameOut {
     fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
         let name = SLabel::deserialize_reader(reader)?;
         let spk_bytes: Vec<u8> = Vec::deserialize_reader(reader)?;
-        Ok(HandleOut {
+        Ok(KeynameOut {
             name,
             spk: ScriptBuf::from_bytes(spk_bytes),
         })
     }
 }
 
-impl HandleSubtree {
+impl KeynameSubtree {
     pub fn empty() -> Self {
         Self(SubTree::empty())
     }
@@ -513,7 +514,7 @@ impl HandleSubtree {
         &mut self.0
     }
 
-    /// Whether the subtree provably contains a handle with this name,
+    /// Whether the subtree provably contains a keyname with this name,
     /// regardless of which genesis script pubkey it is bound to.
     /// Use this for exclusion proofs — a name bound to a different key
     /// is still taken.
@@ -535,7 +536,7 @@ impl HandleSubtree {
 
         let matches = self.0.iter().any(|(k, v)| {
             *k == key
-                && HandleOut::from_slice(v)
+                && KeynameOut::from_slice(v)
                     .is_ok_and(|h| h.spk.as_bytes() == genesis_spk.as_bytes())
         });
         Ok(matches)
@@ -857,15 +858,15 @@ impl<'de> Deserialize<'de> for NumsSubtree {
     }
 }
 
-impl Serialize for HandleSubtree {
+impl Serialize for KeynameSubtree {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serialize_subtree(&self.0, serializer)
     }
 }
 
-impl<'de> Deserialize<'de> for HandleSubtree {
+impl<'de> Deserialize<'de> for KeynameSubtree {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(HandleSubtree(deserialize_subtree(deserializer)?))
+        Ok(KeynameSubtree(deserialize_subtree(deserializer)?))
     }
 }
 
@@ -936,12 +937,12 @@ impl BorshSerialize for Witness {
             }
             Witness::Leaf {
                 genesis_spk,
-                handles,
+                keynames,
                 signature,
             } => {
                 BorshSerialize::serialize(&1u8, writer)?;
                 BorshSerialize::serialize(&genesis_spk.as_bytes().to_vec(), writer)?;
-                BorshSerialize::serialize(handles, writer)?;
+                BorshSerialize::serialize(keynames, writer)?;
                 BorshSerialize::serialize(signature, writer)
             }
         }
@@ -959,11 +960,11 @@ impl BorshDeserialize for Witness {
             1 => {
                 let spk_bytes: Vec<u8> = Vec::deserialize_reader(reader)?;
                 let genesis_spk = ScriptBuf::from_bytes(spk_bytes);
-                let handles = HandleSubtree::deserialize_reader(reader)?;
+                let keynames = KeynameSubtree::deserialize_reader(reader)?;
                 let signature = Option::<Signature>::deserialize_reader(reader)?;
                 Ok(Witness::Leaf {
                     genesis_spk,
-                    handles,
+                    keynames,
                     signature,
                 })
             }

@@ -25,7 +25,7 @@ export type ClaimOutcome =
       status: 'verified';
       platform: string;
       account: string;
-      /** bio, display_name, website, post, bot_confirmation, well_known, handle_field */
+      /** bio, display_name, website, post, bot_confirmation, well_known, keyname_field */
       source: string;
       via: 'platform' | 'notary';
       accountId: string | null;
@@ -38,7 +38,7 @@ export type ClaimOutcome =
         | 'no_proof'
         | 'not_found'
         | 'account_mismatch'
-        | 'handle_not_found'
+        | 'keyname_not_found'
         | 'bad_response'
         | 'bad_notary_proof';
       message: string;
@@ -65,13 +65,13 @@ export interface VerifyClaimsOptions extends VerifyClaimOptions {
   onResult?: (index: number, outcome: ClaimOutcome) => void;
 }
 
-/** Check one claim. `handle` is the verified zone's `handle`. */
-export function verifyClaim(claim: Claim, handle: string, options?: VerifyClaimOptions): Promise<ClaimOutcome>;
+/** Check one claim. `keyname` is the verified zone's `keyname`. */
+export function verifyClaim(claim: Claim, keyname: string, options?: VerifyClaimOptions): Promise<ClaimOutcome>;
 
 /** Check several claims concurrently; outcomes are in `claims` order. */
 export function verifyClaims(
   claims: Claim[],
-  handle: string,
+  keyname: string,
   options?: VerifyClaimsOptions,
 ): Promise<ClaimOutcome[]>;
 

@@ -1,8 +1,8 @@
 //! Dump the JSON proof inspection of the kitchen-sink fixture.
 //!
-//! Unlike `inspect_real` (a single real STARK proof, one handle), this
-//! exercises the full report surface: a delegated space, multiple handles,
-//! temporary (dependent) handles, and a ZK receipt — useful for developing
+//! Unlike `inspect_real` (a single real STARK proof, one keyname), this
+//! exercises the full report surface: a delegated space, multiple keynames,
+//! temporary (dependent) keynames, and a ZK receipt — useful for developing
 //! the visualizer against every field.
 //!
 //! Usage (from repo root):

@@ -1,6 +1,6 @@
 //! Offline verification library for the [Spaces protocol](https://spacesprotocol.org).
 //!
-//! `libveritas` verifies space handle ownership and zone records against on-chain
+//! `libveritas` verifies space keyname ownership and zone records against on-chain
 //! anchors using ZK receipts and Merkle proofs. It is the verifier counterpart to
 //! the Spaces fabric / relay infrastructure.
 //!
@@ -82,17 +82,17 @@ impl VerifiedMessage {
     /// Iterate over all certificates from this verified message.
     ///
     /// Panics if the message was not produced by [`Veritas::verify`] and
-    /// contains handle names that don't join with their bundle's subject —
-    /// verification guarantees every kept handle is joinable.
+    /// contains keynames that don't join with their bundle's subject —
+    /// verification guarantees every kept keyname is joinable.
     pub fn certificates(&self) -> CertificateIter<'_> {
         CertificateIter {
             zones: &self.zones,
             bundles: self.message.spaces.iter(),
-            // Context for building certs (handle iterator doesn't carry parent refs)
+            // Context for building certs (keyname iterator doesn't carry parent refs)
             current_bundle: None,
             current_epoch: None,
             epochs: None,
-            handles: None,
+            keynames: None,
         }
     }
 }
@@ -104,7 +104,7 @@ pub struct CertificateIter<'a> {
     current_bundle: Option<&'a msg::Bundle>,
     current_epoch: Option<&'a msg::Epoch>,
     epochs: Option<std::slice::Iter<'a, msg::Epoch>>,
-    handles: Option<std::slice::Iter<'a, msg::Handle>>,
+    keynames: Option<std::slice::Iter<'a, msg::Keyname>>,
 }
 
 impl<'a> Iterator for CertificateIter<'a> {
@@ -112,19 +112,19 @@ impl<'a> Iterator for CertificateIter<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            // Try to emit a handle from current epoch
-            if let Some(handles) = &mut self.handles {
-                if let Some(h) = handles.next() {
+            // Try to emit a keyname from current epoch
+            if let Some(keynames) = &mut self.keynames {
+                if let Some(h) = keynames.next() {
                     let bundle = self.current_bundle?;
                     let epoch = self.current_epoch?;
                     let subject = SName::join(&h.name, &bundle.subject)
-                        .expect("handle names in a verified message are joinable");
+                        .expect("keynames in a verified message are joinable");
 
                     return Some(Certificate::new(
                         subject,
                         Witness::Leaf {
                             genesis_spk: h.genesis_spk.clone(),
-                            handles: epoch.tree.clone(),
+                            keynames: epoch.tree.clone(),
                             signature: h.signature,
                         },
                     ));
@@ -135,7 +135,7 @@ impl<'a> Iterator for CertificateIter<'a> {
             if let Some(epochs) = &mut self.epochs {
                 if let Some(epoch) = epochs.next() {
                     self.current_epoch = Some(epoch);
-                    self.handles = Some(epoch.handles.iter());
+                    self.keynames = Some(epoch.keynames.iter());
                     continue;
                 }
             }
@@ -145,13 +145,13 @@ impl<'a> Iterator for CertificateIter<'a> {
             self.current_bundle = Some(bundle);
             self.epochs = Some(bundle.epochs.iter());
             self.current_epoch = None;
-            self.handles = None;
+            self.keynames = None;
 
             // Emit root cert if zone exists
-            let root_handle = SName::from_space(&bundle.subject);
-            if self.zones.iter().any(|z| z.canonical == root_handle) {
+            let root_keyname = SName::from_space(&bundle.subject);
+            if self.zones.iter().any(|z| z.canonical == root_keyname) {
                 return Some(Certificate::new(
-                    root_handle,
+                    root_keyname,
                     Witness::Root {
                         receipt: bundle.receipt.clone(),
                     },
@@ -192,10 +192,10 @@ impl fmt::Display for SovereigntyState {
     }
 }
 
-/// A verified zone representing ownership and state for a space handle.
+/// A verified zone representing ownership and state for a space keyname.
 ///
 /// Zones are produced by verifying certificates against on-chain anchors.
-/// They contain all proven information about a handle's current state,
+/// They contain all proven information about a keyname's current state,
 /// including ownership, delegation, and commitment data.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Zone {
@@ -210,25 +210,26 @@ pub struct Zone {
     /// The sovereignty state indicating finality of the zone's commitment.
     pub sovereignty: SovereigntyState,
     /// Human-readable name (e.g., "nested1.alice@bitcoin").
-    /// Same as `canonical` when the handle has no numeric space.
-    pub handle: SName,
+    /// Same as `canonical` when the keyname has no numeric space.
+    #[serde(alias = "handle")]
+    pub keyname: SName,
     /// Canonical on-chain form (e.g., "nested1#800-12-12").
     pub canonical: SName,
     /// Set if this zone has a num alias.
     pub alias: Option<SLabel>,
-    /// The current script pubkey that controls this handle.
+    /// The current script pubkey that controls this keyname.
     pub script_pubkey: ScriptBuf,
-    /// Verified off-chain records from the handle owner.
+    /// Verified off-chain records from the keyname owner.
     pub records: sip7::RecordSet,
-    /// Optional on-chain data associated with the handle.
+    /// Optional on-chain data associated with the keyname.
     pub fallback_records: sip7::RecordSet,
-    /// Delegate information if the handle has delegated signing authority.
+    /// Delegate information if the keyname has delegated signing authority.
     pub delegate: ProvableOption<Delegate>,
     /// Commitment information including state root and finality status.
     pub commitment: ProvableOption<CommitmentInfo>,
     /// The numeric id for this zone:
     /// For spaces, its None.
-    /// For handles, derived from their genesis spk
+    /// For keynames, derived from their genesis spk
     /// For numerics, it's their num id
     pub num_id: Option<NumId>,
 }
@@ -381,7 +382,7 @@ impl BorshSerialize for Zone {
         BorshSerialize::serialize(&self.anchor_hash, writer)?;
         BorshSerialize::serialize(&self.sovereignty, writer)?;
         BorshSerialize::serialize(&self.canonical, writer)?;
-        BorshSerialize::serialize(&self.handle, writer)?;
+        BorshSerialize::serialize(&self.keyname, writer)?;
         BorshSerialize::serialize(&self.alias, writer)?;
         BorshSerialize::serialize(&self.script_pubkey.as_bytes().to_vec(), writer)?;
         BorshSerialize::serialize(&self.fallback_records.as_slice().to_vec(), writer)?;
@@ -398,7 +399,7 @@ impl BorshDeserialize for Zone {
         let anchor_hash = <[u8; 32]>::deserialize_reader(reader)?;
         let sovereignty = SovereigntyState::deserialize_reader(reader)?;
         let canonical = SName::deserialize_reader(reader)?;
-        let handle = SName::deserialize_reader(reader)?;
+        let keyname = SName::deserialize_reader(reader)?;
         let alias = Option::<SLabel>::deserialize_reader(reader)?;
         let spk_bytes: Vec<u8> = Vec::deserialize_reader(reader)?;
         let fallback_bytes: Vec<u8> = Vec::deserialize_reader(reader)?;
@@ -413,7 +414,7 @@ impl BorshDeserialize for Zone {
             anchor,
             anchor_hash,
             sovereignty,
-            handle,
+            keyname,
             canonical,
             alias,
             script_pubkey,
@@ -580,10 +581,10 @@ impl Zone {
     /// Anchor is checked last to prevent attackers from downgrading cached
     /// state by sending messages with higher anchors but incomplete proofs.
     ///
-    /// Returns an error if the zones are for different handles.
+    /// Returns an error if the zones are for different keynames.
     pub fn is_better_than(&self, other: &Self) -> Result<bool, ZoneCompareError> {
         if self.canonical != other.canonical {
-            return Err(ZoneCompareError::DifferentHandles);
+            return Err(ZoneCompareError::DifferentKeynames);
         }
 
         // Higher commitment height = newer committed state.
@@ -751,14 +752,14 @@ impl std::error::Error for SignatureError {}
 
 #[derive(Debug, Clone)]
 pub enum ZoneCompareError {
-    /// Cannot compare zones for different handles
-    DifferentHandles,
+    /// Cannot compare zones for different keynames
+    DifferentKeynames,
 }
 
 impl fmt::Display for ZoneCompareError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::DifferentHandles => write!(f, "cannot compare zones for different handles"),
+            Self::DifferentKeynames => write!(f, "cannot compare zones for different keynames"),
         }
     }
 }
@@ -901,7 +902,7 @@ impl Veritas {
         let cached_parent = ctx.get_parent_zone(&space);
         let mut extracted = self.extract_parent_zone(chain, &bundle, nums_verified)?;
 
-        let root_handle = SName::from_space(&space);
+        let root_keyname = SName::from_space(&space);
 
         let mut zones: Vec<Zone> = Vec::new();
         let mut receipt_verified = false;
@@ -929,7 +930,7 @@ impl Veritas {
             }
         };
 
-        let wants_root = ctx.wants(&root_handle);
+        let wants_root = ctx.wants(&root_keyname);
         if wants_root {
             zones.push(target_zone.clone());
         }
@@ -966,8 +967,8 @@ impl Veritas {
                 epoch
                     .tree
                     .compute_root()
-                    .map_err(|e| MessageError::HandleProofMalformed {
-                        handle: format!("*@{}", space),
+                    .map_err(|e| MessageError::KeynameProofMalformed {
+                        keyname: format!("*@{}", space),
                         reason: e.to_string(),
                     })?;
 
@@ -1003,12 +1004,12 @@ impl Veritas {
                 self.sovereignty_for(onchain.block_height)
             };
 
-            let mut verified_handles: Vec<msg::Handle> = Vec::new();
+            let mut verified_keynames: Vec<msg::Keyname> = Vec::new();
 
-            for handle in epoch.handles {
-                let subject = SName::join(&handle.name, &space).map_err(|_| {
+            for keyname in epoch.keynames {
+                let subject = SName::join(&keyname.name, &space).map_err(|_| {
                     MessageError::InvalidSubject {
-                        subject: format!("{}@{}", handle.name, space),
+                        subject: format!("{}@{}", keyname.name, space),
                     }
                 })?;
 
@@ -1016,25 +1017,25 @@ impl Veritas {
                     continue;
                 }
 
-                let zone = if handle.signature.is_some() {
+                let zone = if keyname.signature.is_some() {
                     if root != verified_tip.onchain.state_root {
                         return Err(MessageError::TemporaryRequiresTip {
-                            handle: subject.to_string(),
+                            keyname: subject.to_string(),
                             tip: verified_tip.onchain.state_root,
                             got: root,
                         });
                     }
-                    verify_temporary_handle(
+                    verify_temporary_keyname(
                         chain.anchor.height,
-                        &handle,
+                        &keyname,
                         &subject,
                         &epoch.tree,
                         target_zone,
                     )?
                 } else {
-                    verify_final_handle(
+                    verify_final_keyname(
                         chain.anchor.height,
-                        &handle,
+                        &keyname,
                         &subject,
                         &epoch.tree,
                         &chain.nums,
@@ -1043,18 +1044,18 @@ impl Veritas {
                 };
 
                 push_best_zone(ctx, &mut zones, zone);
-                verified_handles.push(handle);
+                verified_keynames.push(keyname);
             }
 
-            if !verified_handles.is_empty() {
+            if !verified_keynames.is_empty() {
                 verified_epochs.push(msg::Epoch {
                     tree: epoch.tree,
-                    handles: verified_handles,
+                    keynames: verified_keynames,
                 });
             }
         }
 
-        // Callers that only requested handles still need the parent zone —
+        // Callers that only requested keynames still need the parent zone —
         // it carries the verified receipt_hash they must cache to avoid
         // re-verifying receipts on future queries.
         if !wants_root && !zones.is_empty() {
@@ -1243,13 +1244,13 @@ impl Veritas {
             (numout.script_pubkey, data)
         };
 
-        let handle = SName::from_space(&bundle.subject);
+        let keyname = SName::from_space(&bundle.subject);
 
         let mut z = Zone {
             anchor: chain.anchor.height,
             sovereignty: SovereigntyState::Sovereign,
-            canonical: handle.clone(),
-            handle,
+            canonical: keyname.clone(),
+            keyname,
             alias: None,
             script_pubkey: spk,
             fallback_records: records,
@@ -1327,27 +1328,26 @@ impl Veritas {
     }
 }
 
-/// Verify a temporary handle certificate (exclusion proof + signature).
-fn verify_temporary_handle(
+/// Verify a temporary keyname certificate (exclusion proof + signature).
+fn verify_temporary_keyname(
     anchor_height: u32,
-    handle: &msg::Handle,
+    keyname: &msg::Keyname,
     subject: &SName,
-    epoch_tree: &cert::HandleSubtree,
+    epoch_tree: &cert::KeynameSubtree,
     parent_zone: &Zone,
 ) -> Result<Zone, MessageError> {
     // Exclusion: the name must be provably absent. A leaf bound to a
     // different genesis key still means the name is taken.
-    let exists =
-        epoch_tree
-            .contains_name(&handle.name)
-            .map_err(|e| MessageError::HandleProofMalformed {
-                handle: subject.to_string(),
-                reason: e.to_string(),
-            })?;
+    let exists = epoch_tree.contains_name(&keyname.name).map_err(|e| {
+        MessageError::KeynameProofMalformed {
+            keyname: subject.to_string(),
+            reason: e.to_string(),
+        }
+    })?;
 
     if exists {
-        return Err(MessageError::HandleAlreadyExists {
-            handle: subject.to_string(),
+        return Err(MessageError::KeynameAlreadyExists {
+            keyname: subject.to_string(),
         });
     }
 
@@ -1356,26 +1356,26 @@ fn verify_temporary_handle(
         ProvableOption::Empty => &parent_zone.script_pubkey,
         ProvableOption::Unknown => {
             return Err(MessageError::ParentDelegateUnknown {
-                handle: subject.to_string(),
+                keyname: subject.to_string(),
             });
         }
     };
 
     let mut verified_records = sip7::RecordSet::default();
-    if let Some(records) = &handle.records {
-        if msg::verify_records(records, &handle.genesis_spk, subject).is_ok() {
+    if let Some(records) = &keyname.records {
+        if msg::verify_records(records, &keyname.genesis_spk, subject).is_ok() {
             verified_records = records.clone();
         }
     }
 
-    let num_id = Some(NumId::from_spk::<KeyHash>(handle.genesis_spk.clone()));
+    let num_id = Some(NumId::from_spk::<KeyHash>(keyname.genesis_spk.clone()));
     let zone = Zone {
         anchor: anchor_height,
         sovereignty: SovereigntyState::Dependent,
         canonical: subject.clone(),
-        handle: subject.clone(),
+        keyname: subject.clone(),
         alias: None,
-        script_pubkey: handle.genesis_spk.clone(),
+        script_pubkey: keyname.genesis_spk.clone(),
         fallback_records: sip7::RecordSet::default(),
         records: verified_records,
         delegate: ProvableOption::Unknown,
@@ -1384,46 +1384,46 @@ fn verify_temporary_handle(
         anchor_hash: [0u8; 32],
     };
 
-    zone.verify_signature(handle.signature.as_ref().unwrap(), signer)
+    zone.verify_signature(keyname.signature.as_ref().unwrap(), signer)
         .map_err(|e| MessageError::SignatureInvalid {
-            handle: zone.handle.to_string(),
+            keyname: zone.keyname.to_string(),
             reason: e.to_string(),
         })?;
 
     Ok(zone)
 }
 
-/// Verify a final handle certificate (inclusion proof + key rotation).
-fn verify_final_handle(
+/// Verify a final keyname certificate (inclusion proof + key rotation).
+fn verify_final_keyname(
     anchor_height: u32,
-    handle: &msg::Handle,
+    keyname: &msg::Keyname,
     subject: &SName,
-    epoch_tree: &cert::HandleSubtree,
+    epoch_tree: &cert::KeynameSubtree,
     nums: &cert::NumsSubtree,
     sovereignty: SovereigntyState,
 ) -> Result<Zone, MessageError> {
     if epoch_tree.0.is_empty() {
         return Err(MessageError::FinalCertRequiresTree {
-            handle: subject.to_string(),
+            keyname: subject.to_string(),
         });
     }
 
     let included = epoch_tree
-        .contains_subspace(&handle.name, &handle.genesis_spk)
-        .map_err(|e| MessageError::HandleProofMalformed {
-            handle: subject.to_string(),
+        .contains_subspace(&keyname.name, &keyname.genesis_spk)
+        .map_err(|e| MessageError::KeynameProofMalformed {
+            keyname: subject.to_string(),
             reason: e.to_string(),
         })?;
 
     if !included {
-        return Err(MessageError::HandleNotFound {
-            handle: subject.to_string(),
+        return Err(MessageError::KeynameNotFound {
+            keyname: subject.to_string(),
         });
     }
 
     // Key rotation lookup
     let numout =
-        nums.find_num(&handle.genesis_spk)
+        nums.find_num(&keyname.genesis_spk)
             .map_err(|e| MessageError::NumsProofMalformed {
                 reason: e.to_string(),
             })?;
@@ -1441,15 +1441,15 @@ fn verify_final_handle(
             Some(numout.num.name.to_slabel()),
         ),
         None => (
-            NumId::from_spk::<KeyHash>(handle.genesis_spk.clone()),
-            handle.genesis_spk.clone(),
+            NumId::from_spk::<KeyHash>(keyname.genesis_spk.clone()),
+            keyname.genesis_spk.clone(),
             sip7::RecordSet::default(),
             None,
         ),
     };
 
     let mut verified_records = sip7::RecordSet::default();
-    if let Some(records) = &handle.records {
+    if let Some(records) = &keyname.records {
         if msg::verify_records(records, &spk, subject).is_ok() {
             verified_records = records.clone();
         }
@@ -1459,7 +1459,7 @@ fn verify_final_handle(
         anchor: anchor_height,
         sovereignty,
         canonical: subject.clone(),
-        handle: subject.clone(),
+        keyname: subject.clone(),
         alias,
         script_pubkey: spk,
         fallback_records: onchain_data,
@@ -1508,8 +1508,8 @@ pub enum MessageError {
     CommitmentNotFound { space: String, root: Hash },
     /// Receipt required but not provided
     ReceiptRequired { space: String },
-    /// Handle subtree proof is malformed
-    HandleProofMalformed { handle: String, reason: String },
+    /// Keyname subtree proof is malformed
+    KeynameProofMalformed { keyname: String, reason: String },
     /// Duplicate epoch root in bundle
     DuplicateEpoch { space: String, root: Hash },
     /// Epoch's commitment height exceeds the verified tip
@@ -1518,22 +1518,22 @@ pub enum MessageError {
     InvalidSubject { subject: String },
     /// Temporary certificate must prove against the tip state
     TemporaryRequiresTip {
-        handle: String,
+        keyname: String,
         tip: Hash,
         got: Hash,
     },
-    /// Handle already exists when exclusion proof expected
-    HandleAlreadyExists { handle: String },
+    /// Keyname already exists when exclusion proof expected
+    KeynameAlreadyExists { keyname: String },
     /// Parent delegate is unknown, cannot verify signature
-    ParentDelegateUnknown { handle: String },
+    ParentDelegateUnknown { keyname: String },
     /// Signature verification failed
-    SignatureInvalid { handle: String, reason: String },
+    SignatureInvalid { keyname: String, reason: String },
     /// Offchain data signature verification failed
-    RecordsInvalid { handle: String, reason: String },
-    /// Final certificate requires non-empty handle tree
-    FinalCertRequiresTree { handle: String },
-    /// Handle not found in handle tree
-    HandleNotFound { handle: String },
+    RecordsInvalid { keyname: String, reason: String },
+    /// Final certificate requires non-empty keyname tree
+    FinalCertRequiresTree { keyname: String },
+    /// Keyname not found in keyname tree
+    KeynameNotFound { keyname: String },
     /// Nums proof is malformed
     NumsProofMalformed { reason: String },
     /// ZK receipt verification failed
@@ -1616,8 +1616,8 @@ impl fmt::Display for MessageError {
             Self::ReceiptRequired { space } => {
                 write!(f, "receipt required for {}", space)
             }
-            Self::HandleProofMalformed { handle, reason } => {
-                write!(f, "handle proof malformed for {}: {}", handle, reason)
+            Self::KeynameProofMalformed { keyname, reason } => {
+                write!(f, "keyname proof malformed for {}: {}", keyname, reason)
             }
             Self::DuplicateEpoch { space, root } => {
                 write!(f, "duplicate epoch {} for {}", hex::encode(root), space)
@@ -1628,36 +1628,36 @@ impl fmt::Display for MessageError {
             Self::InvalidSubject { subject } => {
                 write!(f, "invalid subject: {}", subject)
             }
-            Self::TemporaryRequiresTip { handle, tip, got } => {
+            Self::TemporaryRequiresTip { keyname, tip, got } => {
                 write!(
                     f,
-                    "Temporary handle {} verifies against {} but requires tip {}",
-                    handle,
+                    "temporary keyname {} verifies against {} but requires tip {}",
+                    keyname,
                     hex::encode(got),
                     hex::encode(tip)
                 )
             }
-            Self::HandleAlreadyExists { handle } => {
-                write!(f, "handle {} already exists", handle)
+            Self::KeynameAlreadyExists { keyname } => {
+                write!(f, "keyname {} already exists", keyname)
             }
-            Self::ParentDelegateUnknown { handle } => {
-                write!(f, "parent delegate unknown for {}", handle)
+            Self::ParentDelegateUnknown { keyname } => {
+                write!(f, "parent delegate unknown for {}", keyname)
             }
-            Self::SignatureInvalid { handle, reason } => {
-                write!(f, "signature invalid for {}: {}", handle, reason)
+            Self::SignatureInvalid { keyname, reason } => {
+                write!(f, "signature invalid for {}: {}", keyname, reason)
             }
-            Self::RecordsInvalid { handle, reason } => {
-                write!(f, "records invalid for {}: {}", handle, reason)
+            Self::RecordsInvalid { keyname, reason } => {
+                write!(f, "records invalid for {}: {}", keyname, reason)
             }
-            Self::FinalCertRequiresTree { handle } => {
+            Self::FinalCertRequiresTree { keyname } => {
                 write!(
                     f,
                     "final certificate requires non-empty tree for {}",
-                    handle
+                    keyname
                 )
             }
-            Self::HandleNotFound { handle } => {
-                write!(f, "handle {} not found", handle)
+            Self::KeynameNotFound { keyname } => {
+                write!(f, "keyname {} not found", keyname)
             }
             Self::NumsProofMalformed { reason } => {
                 write!(f, "nums proof malformed: {}", reason)

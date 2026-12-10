@@ -16,7 +16,7 @@
 //! ```
 
 use crate::check::MAX_BODY;
-use crate::{Check, Claim, Context, HandleError, Outcome, RelayQuery, Request, Response, Step};
+use crate::{Check, Claim, Context, KeynameError, Outcome, RelayQuery, Request, Response, Step};
 use futures::future::join_all;
 use futures::stream::FuturesUnordered;
 use futures::{SinkExt, Stream, StreamExt};
@@ -73,10 +73,10 @@ impl Verifier {
         &self.ctx
     }
 
-    /// Check one claim for `handle` (the verified zone's handle, see
+    /// Check one claim for `keyname` (the verified zone's keyname, see
     /// [`Check::new`]).
-    pub async fn verify(&self, handle: &str, claim: &Claim) -> Result<Outcome, HandleError> {
-        let mut check = Check::new(claim, handle, &self.ctx)?;
+    pub async fn verify(&self, keyname: &str, claim: &Claim) -> Result<Outcome, KeynameError> {
+        let mut check = Check::new(claim, keyname, &self.ctx)?;
         let mut step = check.start();
         loop {
             step = match step {
@@ -93,22 +93,22 @@ impl Verifier {
         }
     }
 
-    /// Check all of a handle's claims concurrently, yielding each result as
+    /// Check all of a keyname's claims concurrently, yielding each result as
     /// soon as it's ready (fastest first). Use this to show badges as they
     /// verify instead of waiting for the slowest platform.
     pub fn verify_each<'a>(
         &'a self,
-        handle: &'a str,
+        keyname: &'a str,
         claims: &'a [Claim],
-    ) -> Result<impl Stream<Item = Checked> + 'a, HandleError> {
-        crate::Handle::parse(handle)?;
+    ) -> Result<impl Stream<Item = Checked> + 'a, KeynameError> {
+        crate::Keyname::parse(keyname)?;
         Ok(claims
             .iter()
             .enumerate()
             .map(|(index, claim)| async move {
-                let outcome = match self.verify(handle, claim).await {
+                let outcome = match self.verify(keyname, claim).await {
                     Ok(o) => o,
-                    // Unreachable: the handle was parsed above.
+                    // Unreachable: the keyname was parsed above.
                     Err(e) => Outcome::Unavailable(e.to_string()),
                 };
                 Checked { index, outcome }
@@ -116,15 +116,15 @@ impl Verifier {
             .collect::<FuturesUnordered<_>>())
     }
 
-    /// Check all of a handle's claims concurrently and wait for all of
+    /// Check all of a keyname's claims concurrently and wait for all of
     /// them. Outcomes are in the same order as `claims`.
     pub async fn verify_all(
         &self,
-        handle: &str,
+        keyname: &str,
         claims: &[Claim],
-    ) -> Result<Vec<Outcome>, HandleError> {
-        crate::Handle::parse(handle)?;
-        let outcomes = join_all(claims.iter().map(|c| self.verify(handle, c))).await;
+    ) -> Result<Vec<Outcome>, KeynameError> {
+        crate::Keyname::parse(keyname)?;
+        let outcomes = join_all(claims.iter().map(|c| self.verify(keyname, c))).await;
         outcomes.into_iter().collect()
     }
 

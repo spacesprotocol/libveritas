@@ -9,7 +9,7 @@ use spaces_protocol::sname::{NameLike, SName};
 use std::collections::HashMap;
 
 pub struct DataUpdateRequest {
-    pub handle: SName,
+    pub keyname: SName,
     pub records: Option<sip7::RecordSet>,
     pub delegate_records: Option<sip7::RecordSet>,
 }
@@ -34,12 +34,12 @@ impl MessageBuilder {
     }
 
     /// Add a .spacecert chain with records.
-    /// The handle name is taken from the chain's subject.
-    pub fn add_handle(&mut self, chain: CertificateChain, records: sip7::RecordSet) {
-        let handle = chain.subject().clone();
+    /// The keyname is taken from the chain's subject.
+    pub fn add_keyname(&mut self, chain: CertificateChain, records: sip7::RecordSet) {
+        let keyname = chain.subject().clone();
         self.certs.extend(chain.into_certs());
         self.updates.push(DataUpdateRequest {
-            handle,
+            keyname,
             records: Some(records),
             delegate_records: None,
         });
@@ -53,9 +53,9 @@ impl MessageBuilder {
         self.certs.push(cert);
     }
 
-    pub fn add_records(&mut self, handle: SName, records: sip7::RecordSet) {
+    pub fn add_records(&mut self, keyname: SName, records: sip7::RecordSet) {
         self.updates.push(DataUpdateRequest {
-            handle,
+            keyname,
             records: Some(records),
             delegate_records: None,
         });
@@ -73,7 +73,7 @@ impl MessageBuilder {
         let mut req = ChainProofRequest::from_certificates(self.certs.iter());
 
         for update in &self.updates {
-            let Some(space) = update.handle.space() else {
+            let Some(space) = update.keyname.space() else {
                 continue;
             };
             req.add_space(space);
@@ -97,15 +97,15 @@ impl MessageBuilder {
         let mut unsigned = Vec::new();
 
         for update in self.updates {
-            let canonical = resolver.flatten(&update.handle);
-            let handle = update.handle.clone();
+            let canonical = resolver.flatten(&update.keyname);
+            let keyname = update.keyname.clone();
 
             if let Some(data) = update.records {
                 if data.sig().is_some() {
                     msg.set_records(&canonical, data);
                 } else {
                     unsigned.push(UnsignedRecordSet {
-                        handle: handle.clone(),
+                        keyname: keyname.clone(),
                         canonical: canonical.clone(),
                         flags: SIG_PRIMARY_ZONE,
                         records: data,
@@ -118,7 +118,7 @@ impl MessageBuilder {
                     msg.set_delegate_records(&canonical, data);
                 } else {
                     unsigned.push(UnsignedRecordSet {
-                        handle,
+                        keyname,
                         canonical,
                         flags: 0,
                         records: data,
@@ -140,10 +140,10 @@ impl Message {
     pub fn update(&mut self, updates: Vec<DataUpdateRequest>) {
         for update in updates {
             if let Some(data) = update.records {
-                self.set_records(&update.handle, data);
+                self.set_records(&update.keyname, data);
             }
             if let Some(data) = update.delegate_records {
-                self.set_delegate_records(&update.handle, data);
+                self.set_delegate_records(&update.keyname, data);
             }
         }
     }

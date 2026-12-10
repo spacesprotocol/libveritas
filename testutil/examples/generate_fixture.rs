@@ -12,7 +12,7 @@ fn main() {
     fs::create_dir_all(dir).unwrap();
 
     // Build a "single commit finalized" scenario:
-    // space @sovereign with handles alice, bob — both sovereign
+    // space @sovereign with keynames alice, bob — both sovereign
     let mut state = ChainState::new();
     let fixture = single_commit_finalized();
     let mut runner = FixtureRunner::new(&mut state, fixture);
@@ -45,6 +45,6 @@ fn main() {
         .unwrap();
     println!("\nnative verify OK: {} zones", result.zones.len());
     for z in &result.zones {
-        println!("  {} -> {}", z.handle, z.sovereignty);
+        println!("  {} -> {}", z.keyname, z.sovereignty);
     }
 }
