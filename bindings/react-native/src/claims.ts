@@ -1,7 +1,7 @@
 // Drives ClaimCheck with React Native's fetch and WebSocket.
 //
 //   const claims = zoneClaims(zone);
-//   const outcomes = await verifyClaims(claims, zone.handle, {
+//   const outcomes = await verifyClaims(claims, zone.keyname, {
 //     onResult: (i, outcome) => render(claims[i], outcome),
 //   });
 
@@ -72,16 +72,16 @@ const g = globalThis as unknown as {
 };
 
 /**
- * Check one claim. `handle` is the verified zone's `handle`. Resolves to the
+ * Check one claim. `keyname` is the verified zone's `keyname`. Resolves to the
  * outcome; network errors come back as `Unavailable`, not as a rejection.
  */
 export async function verifyClaim(
   claim: Claim,
-  handle: string,
+  keyname: string,
   options: VerifyClaimOptions = {},
 ): Promise<ClaimOutcome> {
   const context = options.context ? ClaimContext.create(options.context) : undefined;
-  const check = new ClaimCheck(claim, handle, context);
+  const check = new ClaimCheck(claim, keyname, context);
   try {
     let step: ClaimStep = check.start();
     for (;;) {
@@ -105,12 +105,12 @@ export async function verifyClaim(
 }
 
 /**
- * Check several claims for one handle concurrently. Resolves to outcomes in
+ * Check several claims for one keyname concurrently. Resolves to outcomes in
  * the same order as `claims`; `onResult` fires as each one finishes.
  */
 export async function verifyClaims(
   claims: Claim[],
-  handle: string,
+  keyname: string,
   options: VerifyClaimsOptions = {},
 ): Promise<ClaimOutcome[]> {
   const limit = Math.max(1, options.maxConcurrent ?? 8);
@@ -119,7 +119,7 @@ export async function verifyClaims(
   const worker = async () => {
     while (next < claims.length) {
       const i = next++;
-      const outcome = await verifyClaim(claims[i]!, handle, options);
+      const outcome = await verifyClaim(claims[i]!, keyname, options);
       outcomes[i] = outcome;
       options.onResult?.(i, outcome);
     }

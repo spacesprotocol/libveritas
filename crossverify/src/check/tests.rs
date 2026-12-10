@@ -20,13 +20,13 @@ fn status(status: u16, url: &str, body: &str) -> Result<Response, String> {
 fn run(
     key: &str,
     values: &[&str],
-    handle: &str,
+    keyname: &str,
     mut replies: Vec<(&str, Result<Response, String>)>,
 ) -> Outcome {
     run_with(
         key,
         values,
-        handle,
+        keyname,
         &Context::default(),
         &mut replies,
         vec![],
@@ -36,13 +36,13 @@ fn run(
 fn run_with(
     key: &str,
     values: &[&str],
-    handle: &str,
+    keyname: &str,
     ctx: &Context,
     replies: &mut Vec<(&str, Result<Response, String>)>,
     events: Vec<String>,
 ) -> Outcome {
     let claim = Claim::new(key, values).unwrap();
-    let mut check = Check::new(&claim, handle, ctx).unwrap();
+    let mut check = Check::new(&claim, keyname, ctx).unwrap();
     let mut step = check.start();
     replies.reverse();
     let mut events = Some(events);
@@ -135,7 +135,7 @@ fn github_not_pointing_back_and_errors() {
             (GH_LINKS, ok(GH_LINKS, BUFFRR_LINKS)),
         ],
     );
-    assert_eq!(o, Outcome::Failed(Failure::HandleNotFound));
+    assert_eq!(o, Outcome::Failed(Failure::KeynameNotFound));
 
     let o = run(
         "github",
@@ -195,7 +195,7 @@ fn x_display_name() {
     let body = oembed(
         "buffrr@bitcoin",
         "_buffrr",
-        "Get your@bitcoin handle through the Nacho app! <a href=\"https://t.co/hradbWSklT\">https://t.co/hradbWSklT</a>",
+        "Get your@bitcoin keyname through the Nacho app! <a href=\"https://t.co/hradbWSklT\">https://t.co/hradbWSklT</a>",
     );
     let o = run(
         "x",
@@ -211,7 +211,7 @@ fn x_verification_tweet() {
     let body = oembed(
         "Buffrr",
         "_buffrr",
-        "Verifying myself: I am buffrr@bitcoin <a href=\"https://t.co/x\">nacho.io/buffrr@bitcoin</a>",
+        "buffrr@bitcoin is my keyname. <a href=\"https://t.co/x\">nacho.io/buffrr@bitcoin</a>",
     );
     let o = run(
         "x",
@@ -231,10 +231,10 @@ fn x_mentions_and_other_authors_fail() {
         "buffrr@bitcoin",
         vec![(TWEET, ok(TWEET, &insult))],
     );
-    assert_eq!(o, Outcome::Failed(Failure::HandleNotFound));
+    assert_eq!(o, Outcome::Failed(Failure::KeynameNotFound));
 
-    // Someone else's tweet, even one that verifies their own handle.
-    let other = oembed("Bob", "bob", "Verifying myself: I am buffrr@bitcoin");
+    // Someone else's tweet, even one that verifies their own keyname.
+    let other = oembed("Bob", "bob", "buffrr@bitcoin is my keyname.");
     let o = run(
         "x",
         &["_buffrr", "tweet:2100240557159112799"],
@@ -279,7 +279,7 @@ fn bluesky() {
     );
     let v = verified(&o);
     assert_eq!(v.source, Source::Bio);
-    // Looked up by DID, so a handle change is fine; report the current one.
+    // Looked up by DID, so a keyname change is fine; report the current one.
     assert_eq!(v.account, "alice.com");
 
     let o = run(
@@ -332,7 +332,7 @@ fn hacker_news() {
     );
     assert_eq!(verified(&o).source, Source::Bio);
 
-    // The real answer for pg: no handle in "Bug fixer."
+    // The real answer for pg: no keyname in "Bug fixer."
     let real = r#"{"about":"Bug fixer.","created":1160418092,"id":"pg","karma":157316}"#;
     let o = run(
         "hackernews",
@@ -340,7 +340,7 @@ fn hacker_news() {
         "pg@bitcoin",
         vec![(HN, ok(HN, real))],
     );
-    assert_eq!(o, Outcome::Failed(Failure::HandleNotFound));
+    assert_eq!(o, Outcome::Failed(Failure::KeynameNotFound));
 
     let o = run(
         "hackernews",
@@ -357,7 +357,7 @@ const SITE: &str = "https://buffrr.dev/.well-known/spaces.txt";
 
 #[test]
 fn website() {
-    let body = "# Spaces handles for this site\nbuffrr@bitcoin\nteam.buffrr@bitcoin\n";
+    let body = "# Spaces keynames for this site\nbuffrr@bitcoin\nteam.buffrr@bitcoin\n";
     let o = run(
         "website",
         &["buffrr.dev"],
@@ -372,7 +372,7 @@ fn website() {
         "alice@bitcoin",
         vec![(SITE, ok(SITE, body))],
     );
-    assert_eq!(o, Outcome::Failed(Failure::HandleNotFound));
+    assert_eq!(o, Outcome::Failed(Failure::KeynameNotFound));
 
     let o = run(
         "website",
@@ -407,12 +407,12 @@ fn website_rejects_redirects_away() {
 #[test]
 fn nostr_newest_profile_wins() {
     let npub = crate::nostr::npub(&pubkey_of(5));
-    let old = signed_event(5, 100, 0, r#"{"name":"alice","handle":"alice@bitcoin"}"#);
+    let old = signed_event(5, 100, 0, r#"{"name":"alice","keyname":"alice@bitcoin"}"#);
     let new = signed_event(5, 200, 0, r#"{"name":"alice"}"#);
     let mut none = vec![];
 
     // A forged "newer" profile (content changed, so its id no longer
-    // matches) is ignored; the valid one with the handle counts.
+    // matches) is ignored; the valid one with the keyname counts.
     let forged = new.replace(r#"\"name\":\"alice\""#, r#"\"name\":\"mallory\""#);
     assert_ne!(forged, new);
     let o = run_with(
@@ -423,9 +423,9 @@ fn nostr_newest_profile_wins() {
         &mut none,
         vec![forged, old.clone()],
     );
-    assert_eq!(verified(&o).source, Source::HandleField);
+    assert_eq!(verified(&o).source, Source::KeynameField);
 
-    // Newest removed the handle → failed, even though a relay still has the old one.
+    // Newest removed the keyname → failed, even though a relay still has the old one.
     let o = run_with(
         "nostr",
         &[&npub],
@@ -434,13 +434,13 @@ fn nostr_newest_profile_wins() {
         &mut none,
         vec![old, new],
     );
-    assert_eq!(o, Outcome::Failed(Failure::HandleNotFound));
+    assert_eq!(o, Outcome::Failed(Failure::KeynameNotFound));
 }
 
 #[test]
 fn nostr_ignores_other_keys_and_reports_empty() {
     let npub = crate::nostr::npub(&pubkey_of(5));
-    let someone_else = signed_event(6, 300, 0, r#"{"handle":"alice@bitcoin"}"#);
+    let someone_else = signed_event(6, 300, 0, r#"{"keyname":"alice@bitcoin"}"#);
     let mut none = vec![];
     let o = run_with(
         "nostr",
@@ -477,7 +477,7 @@ fn nostr_relays_from_claim_and_context() {
 
 // ---------- Notary ----------
 
-fn notary_value(seed: u8, platform: Platform, username: &str, handle: &str) -> (String, [u8; 32]) {
+fn notary_value(seed: u8, platform: Platform, username: &str, keyname: &str) -> (String, [u8; 32]) {
     use bitcoin::secp256k1::{Keypair, Secp256k1, SecretKey};
     let secp = Secp256k1::new();
     let kp = Keypair::from_secret_key(&secp, &SecretKey::from_slice(&[seed; 32]).unwrap());
@@ -485,7 +485,7 @@ fn notary_value(seed: u8, platform: Platform, username: &str, handle: &str) -> (
         platform,
         source: Source::BotConfirmation,
         issued_at: 1_794_078_176,
-        handle: Handle::parse(handle).unwrap(),
+        keyname: Keyname::parse(keyname).unwrap(),
         username: username.into(),
         account_id: 1_122_981_952,
     };
@@ -554,7 +554,7 @@ fn no_downgrade_to_notary_on_self_checked_platforms() {
     );
     assert!(matches!(o, Outcome::Unavailable(_)), "{o}");
 
-    // Revoked (handle gone from the profile): fails, the old snapshot doesn't count.
+    // Revoked (keyname gone from the profile): fails, the old snapshot doesn't count.
     let o = run_with(
         "github",
         &["buffrr", &value, "id:41967894"],
@@ -566,7 +566,7 @@ fn no_downgrade_to_notary_on_self_checked_platforms() {
         ],
         vec![],
     );
-    assert_eq!(o, Outcome::Failed(Failure::HandleNotFound));
+    assert_eq!(o, Outcome::Failed(Failure::KeynameNotFound));
 
     // Notary proof alone: nothing to check.
     let o = run_with(

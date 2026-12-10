@@ -1,7 +1,7 @@
 {
   "name": "@spacesprotocol/libveritas-inspector",
   "version": "0.1.0",
-  "description": "Visualizer for libveritas InspectReport — draws the trust path from a handle up to its Bitcoin anchor.",
+  "description": "Visualizer for libveritas InspectReport — draws the trust path from a keyname up to its Bitcoin anchor.",
   "type": "module",
   "main": "visualizer.js",
   "exports": {

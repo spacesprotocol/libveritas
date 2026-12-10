@@ -1,4 +1,4 @@
-//! Check a handle's claims against the real platforms.
+//! Check a keyname's claims against the real platforms.
 //!
 //! ```text
 //! cargo run -p libveritas_crossverify --features fetch --example verify -- \
@@ -16,8 +16,8 @@ use std::time::Instant;
 #[tokio::main]
 async fn main() {
     let mut args = std::env::args().skip(1);
-    let Some(handle) = args.next() else {
-        eprintln!("usage: verify <handle> <key>=<value>[,<value>...] ... [--notary <hex>]");
+    let Some(keyname) = args.next() else {
+        eprintln!("usage: verify <keyname> <key>=<value>[,<value>...] ... [--notary <hex>]");
         std::process::exit(2);
     };
     let mut ctx = Context::default();
@@ -55,10 +55,10 @@ async fn main() {
     let verifier = Verifier::new(ctx);
     let start = Instant::now();
     // Print each result as it arrives, not when the slowest one is done.
-    let mut results = match verifier.verify_each(&handle, &claims) {
+    let mut results = match verifier.verify_each(&keyname, &claims) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("invalid handle: {e}");
+            eprintln!("invalid keyname: {e}");
             std::process::exit(2);
         }
     };

@@ -53,7 +53,7 @@ fn parse_data_update(entry: &JsValue) -> Result<builder::DataUpdateRequest, JsEr
         .and_then(|v| v.as_string())
         .ok_or_else(|| JsError::new("name is required and must be a string"))?;
 
-    let handle = SName::from_str(&name)
+    let keyname = SName::from_str(&name)
         .map_err(|e| JsError::new(&format!("invalid name '{}': {}", name, e)))?;
 
     let records = get_optional_bytes(entry, "records").map(sip7::RecordSet::new);
@@ -61,7 +61,7 @@ fn parse_data_update(entry: &JsValue) -> Result<builder::DataUpdateRequest, JsEr
     let delegate_records = get_optional_bytes(entry, "delegateRecords").map(sip7::RecordSet::new);
 
     Ok(builder::DataUpdateRequest {
-        handle,
+        keyname,
         records,
         delegate_records,
     })
@@ -97,12 +97,12 @@ impl QueryContext {
         }
     }
 
-    /// Add a handle to verify (e.g. "alice@bitcoin").
-    /// If no requests are added, all handles in the message are verified.
+    /// Add a keyname to verify (e.g. "alice@bitcoin").
+    /// If no requests are added, all keynames in the message are verified.
     #[wasm_bindgen(js_name = "addRequest")]
-    pub fn add_request(&mut self, handle: &str) -> Result<(), JsError> {
+    pub fn add_request(&mut self, keyname: &str) -> Result<(), JsError> {
         let sname =
-            SName::from_str(handle).map_err(|e| JsError::new(&format!("invalid handle: {e}")))?;
+            SName::from_str(keyname).map_err(|e| JsError::new(&format!("invalid keyname: {e}")))?;
         self.inner.add_request(sname);
         Ok(())
     }
@@ -148,7 +148,7 @@ fn zone_from_js(val: &JsValue) -> Result<libveritas::Zone, JsError> {
     serde_json::from_str(&json_str).map_err(|e| JsError::new(&format!("invalid zone: {e}")))
 }
 
-/// A message containing chain proofs and handle data.
+/// A message containing chain proofs and keyname data.
 #[wasm_bindgen]
 pub struct Message {
     inner: msg::Message,
@@ -247,12 +247,12 @@ impl MessageBuilder {
     }
 
     /// Add a .spacecert chain with records (sip7 wire bytes).
-    #[wasm_bindgen(js_name = "addHandle")]
-    pub fn add_handle(&mut self, chain_bytes: &[u8], records_bytes: &[u8]) -> Result<(), JsError> {
+    #[wasm_bindgen(js_name = "addKeyname")]
+    pub fn add_keyname(&mut self, chain_bytes: &[u8], records_bytes: &[u8]) -> Result<(), JsError> {
         let chain = libveritas::cert::CertificateChain::from_slice(chain_bytes)
             .map_err(|e| JsError::new(&format!("invalid chain: {e}")))?;
         let records = sip7::RecordSet::new(records_bytes.to_vec());
-        self.inner_mut()?.add_handle(chain, records);
+        self.inner_mut()?.add_keyname(chain, records);
         Ok(())
     }
 
@@ -274,11 +274,11 @@ impl MessageBuilder {
         Ok(())
     }
 
-    /// Add records for a handle (sip7 wire bytes).
+    /// Add records for a keyname (sip7 wire bytes).
     #[wasm_bindgen(js_name = "addRecords")]
-    pub fn add_records(&mut self, handle: &str, records_bytes: &[u8]) -> Result<(), JsError> {
+    pub fn add_records(&mut self, keyname: &str, records_bytes: &[u8]) -> Result<(), JsError> {
         let sname =
-            SName::from_str(handle).map_err(|e| JsError::new(&format!("invalid handle: {e}")))?;
+            SName::from_str(keyname).map_err(|e| JsError::new(&format!("invalid keyname: {e}")))?;
         let records = sip7::RecordSet::new(records_bytes.to_vec());
         self.inner_mut()?.add_records(sname, records);
         Ok(())
@@ -341,9 +341,9 @@ pub struct UnsignedRecordSet {
 
 #[wasm_bindgen]
 impl UnsignedRecordSet {
-    /// The original handle name (before flattening).
-    pub fn handle(&self) -> String {
-        self.inner.handle.to_string()
+    /// The original keyname (before flattening).
+    pub fn keyname(&self) -> String {
+        self.inner.keyname.to_string()
     }
 
     /// The canonical/flattened name.
@@ -476,7 +476,7 @@ impl Veritas {
     /// Inspect proof paths in a message (for visualization).
     ///
     /// Returns a structured report of the merkle paths through spaces_root,
-    /// nums_root, and per-epoch handles_root — without performing ZK or
+    /// nums_root, and per-epoch keynames_root — without performing ZK or
     /// signature verification. Pair with `verify` if validation is needed.
     #[cfg(feature = "inspect")]
     #[wasm_bindgen(js_name = "inspectProof")]
@@ -531,7 +531,7 @@ impl VerifiedMessage {
     }
 }
 
-/// Batched iterative resolver for nested handle names.
+/// Batched iterative resolver for nested keynames.
 #[wasm_bindgen]
 pub struct Lookup {
     inner: libveritas::names::Lookup,
@@ -539,7 +539,7 @@ pub struct Lookup {
 
 #[wasm_bindgen]
 impl Lookup {
-    /// Create a lookup from an array of handle name strings.
+    /// Create a lookup from an array of keyname strings.
     #[wasm_bindgen(constructor)]
     pub fn new(names: Vec<String>) -> Result<Lookup, JsError> {
         let snames: Vec<SName> = names
@@ -554,13 +554,13 @@ impl Lookup {
         })
     }
 
-    /// Returns the first batch of handles to look up.
+    /// Returns the first batch of keynames to look up.
     pub fn start(&self) -> Vec<String> {
         self.inner.start().iter().map(|s| s.to_string()).collect()
     }
 
     /// Feed zones from a resolveAll response.
-    /// Returns the next batch of handles to look up (empty = done).
+    /// Returns the next batch of keynames to look up (empty = done).
     pub fn advance(&self, zones: JsValue) -> Result<Vec<String>, JsError> {
         let array = js_sys::Array::from(&zones);
         let inner_zones: Vec<libveritas::Zone> = (0..array.length())
@@ -574,7 +574,7 @@ impl Lookup {
             .collect())
     }
 
-    /// Expand zone handles using the alias map accumulated during resolution.
+    /// Expand zone keynames using the alias map accumulated during resolution.
     #[wasm_bindgen(js_name = "expandZones")]
     pub fn expand_zones(&self, zones: JsValue) -> Result<JsValue, JsError> {
         let array = js_sys::Array::from(&zones);
@@ -701,9 +701,10 @@ fn parse_js_record(obj: &JsValue) -> Result<sip7::Record, JsError> {
                 .ok()
                 .and_then(|v| v.as_string())
                 .ok_or_else(|| JsError::new("sig record: 'canonical' must be a string"))?;
-            let handle = js_sys::Reflect::get(obj, &"handle".into())
-                .ok()
-                .and_then(|v| v.as_string())
+            // `handle` is the old name of this field.
+            let keyname = ["keyname", "handle"]
+                .iter()
+                .find_map(|k| js_sys::Reflect::get(obj, &(*k).into()).ok()?.as_string())
                 .unwrap_or_default();
             let flags = js_sys::Reflect::get(obj, &"flags".into())
                 .ok()
@@ -714,13 +715,13 @@ fn parse_js_record(obj: &JsValue) -> Result<sip7::Record, JsError> {
                 .map_err(|_| JsError::new("sig record: 'sig' must be a Uint8Array"))?;
             let canonical = SName::from_str(&canonical)
                 .map_err(|e| JsError::new(&format!("sig record: invalid canonical: {e}")))?;
-            let handle = if handle.is_empty() {
+            let keyname = if keyname.is_empty() {
                 SName::empty()
             } else {
-                SName::from_str(&handle)
-                    .map_err(|e| JsError::new(&format!("sig record: invalid handle: {e}")))?
+                SName::from_str(&keyname)
+                    .map_err(|e| JsError::new(&format!("sig record: invalid keyname: {e}")))?
             };
-            Ok(sip7::Record::sig(canonical, handle, sig, flags))
+            Ok(sip7::Record::sig(canonical, keyname, sig, flags))
         }
         "unknown" => {
             let rt = js_sys::Reflect::get(obj, &"rtype".into())
@@ -827,11 +828,11 @@ impl Record {
         obj.into()
     }
 
-    pub fn sig(canonical: &str, handle: &str, flags: u8, sig: &[u8]) -> JsValue {
+    pub fn sig(canonical: &str, keyname: &str, flags: u8, sig: &[u8]) -> JsValue {
         let obj = js_sys::Object::new();
         js_sys::Reflect::set(&obj, &"type".into(), &"sig".into()).unwrap();
         js_sys::Reflect::set(&obj, &"canonical".into(), &canonical.into()).unwrap();
-        js_sys::Reflect::set(&obj, &"handle".into(), &handle.into()).unwrap();
+        js_sys::Reflect::set(&obj, &"keyname".into(), &keyname.into()).unwrap();
         js_sys::Reflect::set(&obj, &"flags".into(), &flags.into()).unwrap();
         js_sys::Reflect::set(&obj, &"sig".into(), &js_sys::Uint8Array::from(sig)).unwrap();
         obj.into()

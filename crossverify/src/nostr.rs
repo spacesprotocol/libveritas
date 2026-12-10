@@ -1,10 +1,10 @@
-//! Nostr keys and events, for NIP-SPACES checks.
+//! Nostr keys and events, for NIP-KEYNAMES checks.
 //!
 //! The claim is the SIP-7 ADDR record `nostr: ["npub1…", "wss://…"]`; the
-//! reverse link is the `handle` field in the key's latest `kind:0` profile
-//! event (NIP-SPACES). This module decodes npubs and verifies events
+//! reverse link is the `keyname` field in the key's latest `kind:0` profile
+//! event (NIP-KEYNAMES). This module decodes npubs and verifies events
 //! (NIP-01 id + BIP-340 signature). A Nostr client doing its own half of
-//! NIP-SPACES can use [`verify_event`] directly.
+//! NIP-KEYNAMES can use [`verify_event`] directly.
 
 use bitcoin::bech32::{self, Bech32, Hrp};
 use bitcoin::hashes::{Hash, sha256};
@@ -154,7 +154,7 @@ pub(crate) mod tests {
 
     #[test]
     fn verifies_events() {
-        let raw = signed_event(1, 1_700_000_000, 0, r#"{"handle":"alice@bitcoin"}"#);
+        let raw = signed_event(1, 1_700_000_000, 0, r#"{"keyname":"alice@bitcoin"}"#);
         let ev = verify_event(&raw).unwrap();
         assert_eq!(ev.kind, 0);
         // Tampered content: the id no longer matches.

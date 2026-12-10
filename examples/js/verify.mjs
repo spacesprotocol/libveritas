@@ -9,7 +9,7 @@ const msgBytes = readFileSync("examples/fixture/message.bin");
 const veritas = Veritas.withDevMode(anchors);
 console.log(`anchors: ${veritas.oldestAnchor()} .. ${veritas.newestAnchor()}`);
 
-// Build query context (empty = verify all handles)
+// Build query context (empty = verify all keynames)
 const ctx = new QueryContext();
 
 // Verify message
@@ -20,18 +20,18 @@ const result = veritas.verifyMessage(ctx, msg);
 const zones = result.zones();
 console.log(`\n${zones.length} zones verified:`);
 for (const z of zones) {
-  console.log(`  ${z.handle()} -> ${z.sovereignty()} (anchor ${z.anchor()})`);
+  console.log(`  ${z.keyname()} -> ${z.sovereignty()} (anchor ${z.anchor()})`);
 }
 
 // Compare zones
 if (zones.length >= 2) {
   const a = zones[0];
   const b = zones[1];
-  // These are different handles so isBetterThan will error — just showing the API exists
+  // These are different keynames so isBetterThan will error — just showing the API exists
   try {
-    console.log(`\n${a.handle()} better than ${b.handle()}? ${a.isBetterThan(b)}`);
+    console.log(`\n${a.keyname()} better than ${b.keyname()}? ${a.isBetterThan(b)}`);
   } catch (e) {
-    console.log(`\nisBetterThan(${a.handle()}, ${b.handle()}): ${e.message} (expected — different handles)`);
+    console.log(`\nisBetterThan(${a.keyname()}, ${b.keyname()}): ${e.message} (expected — different keynames)`);
   }
 }
 

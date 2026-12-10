@@ -36,7 +36,7 @@
   /* tree hue hints (subtle chips only) */
   --tree-spaces: oklch(0.77 0.14 62);
   --tree-nums: oklch(0.74 0.11 242);
-  --tree-handles: oklch(0.79 0.13 150);
+  --tree-keynames: oklch(0.79 0.13 150);
 
   --radius: 10px;
   --radius-sm: 6px;
@@ -179,7 +179,7 @@
 }
 .lvi-swatch-spaces { background: var(--tree-spaces); }
 .lvi-swatch-nums { background: var(--tree-nums); }
-.lvi-swatch-handles { background: var(--tree-handles); }
+.lvi-swatch-keynames { background: var(--tree-keynames); }
 
 /* ═══════════════════════════════════════════════════════════════════
    LAYOUT — nav rail + detail
@@ -225,7 +225,7 @@
   transition: background 0.14s ease, border-color 0.14s ease;
 }
 
-.lvi-nav-handle {
+.lvi-nav-keyname {
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -243,18 +243,18 @@
 }
 
 .lvi-nav-space:hover,
-.lvi-nav-handle:hover {
+.lvi-nav-keyname:hover {
   background: var(--surface);
   color: var(--text);
 }
 
 .lvi-nav-space.active,
-.lvi-nav-handle.active {
+.lvi-nav-keyname.active {
   background: var(--surface-2);
   color: var(--text);
   border-color: var(--border);
 }
-.lvi-nav-handle.active {
+.lvi-nav-keyname.active {
   border-left: 1px solid var(--accent);
 }
 
@@ -301,16 +301,16 @@
   flex-wrap: wrap;
 }
 
-.lvi-handle {
+.lvi-keyname {
   font-family: var(--font-mono);
   font-size: 26px;
   font-weight: 500;
   letter-spacing: -0.02em;
   color: var(--text);
 }
-.lvi-handle-at { color: var(--text-mute); }
-.lvi-handle-suffix { color: var(--text-dim); }
-.lvi-handle-space { color: var(--accent); }
+.lvi-keyname-at { color: var(--text-mute); }
+.lvi-keyname-suffix { color: var(--text-dim); }
+.lvi-keyname-space { color: var(--accent); }
 
 .lvi-kind-chip {
   font-size: 10px;
@@ -946,8 +946,8 @@
   border-color: var(--border);
 }
 
-/* handle leaves fanning out of an epoch */
-.lvi-handle-fan {
+/* keyname leaves fanning out of an epoch */
+.lvi-keyname-fan {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
@@ -1076,7 +1076,7 @@
   flex-wrap: wrap;
   margin-bottom: var(--space-16);
 }
-.lvi-graph-head .lvi-handle { font-size: 22px; }
+.lvi-graph-head .lvi-keyname { font-size: 22px; }
 
 .lvi-graph-scroll {
   overflow-x: auto;
@@ -1103,7 +1103,7 @@
   fill: color-mix(in oklch, var(--accent) 6%, var(--surface));
   stroke: var(--accent-soft);
 }
-.lvi-gbox-handle {
+.lvi-gbox-keyname {
   stroke: color-mix(in oklch, var(--accent) 32%, var(--border));
 }
 .lvi-gbox-label {
@@ -1138,7 +1138,7 @@
   stroke: color-mix(in oklch, var(--ok) 45%, var(--border-strong));
   fill: color-mix(in oklch, var(--ok) 7%, var(--surface));
 }
-.lvi-gnode-handle .lvi-gnode-rect {
+.lvi-gnode-keyname .lvi-gnode-rect {
   stroke: color-mix(in oklch, var(--accent) 40%, var(--border-strong));
 }
 .lvi-gnode.excluded .lvi-gnode-rect {
@@ -1159,7 +1159,7 @@
   font-size: 13px;
 }
 .lvi-gnode-commitment .lvi-gnode-value,
-.lvi-gnode-handle .lvi-gnode-value { fill: var(--accent); }
+.lvi-gnode-keyname .lvi-gnode-value { fill: var(--accent); }
 .lvi-gnode-genesis .lvi-gnode-value { fill: var(--ok); }
 .lvi-gnode-verdict { font-size: 13px; font-weight: 700; }
 .v-included { fill: var(--ok); }
@@ -1228,7 +1228,7 @@
   stroke-dasharray: 5 3;
 }
 
-/* exclusion badge on the epoch→handle edge */
+/* exclusion badge on the epoch→keyname edge */
 .lvi-excl-bg {
   fill: var(--surface);
   stroke: var(--absent);

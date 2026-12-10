@@ -116,7 +116,7 @@
     <header class="demo-hero">
       <p class="demo-eyebrow">libveritas · inspect</p>
       <h1 class="demo-title">
-        The trust ledger behind <em>a Spaces handle</em>
+        The trust ledger behind <em>a Spaces keyname</em>
       </h1>
       <p class="demo-subtitle">
         Every ownership claim in a verified message is a chain of merkle proofs
@@ -151,8 +151,8 @@
         try {
           const report = await fetch(src).then((r) => r.json());
           renderInspectReport(root, report);
-          const handles = report.zones.length;
-          status.textContent = `${handles} zone${handles === 1 ? '' : 's'} · anchor #${report.anchor.block_height}`;
+          const keynames = report.zones.length;
+          status.textContent = `${keynames} zone${keynames === 1 ? '' : 's'} · anchor #${report.anchor.block_height}`;
           if (btn) {
             for (const b of document.querySelectorAll('#samples button'))
               b.classList.toggle('active', b === btn);

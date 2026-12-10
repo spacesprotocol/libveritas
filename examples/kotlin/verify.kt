@@ -22,7 +22,7 @@ fun main() {
     val veritas = Veritas.withDevMode(anchors)
     println("anchors: ${veritas.oldestAnchor()} .. ${veritas.newestAnchor()}")
 
-    // Build query context (empty = verify all handles)
+    // Build query context (empty = verify all keynames)
     val ctx = QueryContext()
 
     // Verify message
@@ -33,7 +33,7 @@ fun main() {
     val zones = result.zones()
     println("\n${zones.size} zones verified:")
     for (z in zones) {
-        println("  ${z.handle()} -> ${z.sovereignty()} (anchor ${z.anchor()})")
+        println("  ${z.keyname()} -> ${z.sovereignty()} (anchor ${z.anchor()})")
 
         when (val c = z.commitment()) {
             is CommitmentState.Exists ->
@@ -58,15 +58,15 @@ fun main() {
     if (zones.size >= 2) {
         try {
             val better = zones[0].isBetterThan(zones[1])
-            println("\n${zones[0].handle()} better than ${zones[1].handle()}? $better")
+            println("\n${zones[0].keyname()} better than ${zones[1].keyname()}? $better")
         } catch (e: Exception) {
-            println("\nisBetterThan: ${e.message} (expected — different handles)")
+            println("\nisBetterThan: ${e.message} (expected — different keynames)")
         }
     }
 
     // Zone bytes for storage
     val sovereignBytes = zones[0].toBytes()
-    println("\n${zones[0].handle()} zone bytes: ${sovereignBytes.size} bytes")
+    println("\n${zones[0].keyname()} zone bytes: ${sovereignBytes.size} bytes")
 
     // Certificates
     val certs = result.certificates()

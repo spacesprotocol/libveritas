@@ -4,24 +4,24 @@ A small JS visualizer for the `InspectReport` produced by
 `Veritas.inspectProof()` (wasm) or `libveritas::inspect::inspect()` (Rust,
 behind the `inspect` feature).
 
-Enter a zone (e.g. `alice@bitcoin`) and it draws that handle's authentication
+Enter a zone (e.g. `alice@bitcoin`) and it draws that keyname's authentication
 chain as a **vertical, DNSViz-style trust graph** — grouped into zone boxes,
-flowing from the Bitcoin anchor down to the handle:
+flowing from the Bitcoin anchor down to the keyname:
 
 ```
    Bitcoin anchor        (spaces_root · nums_root)
         │ commits
    @bitcoin  space        (SpaceOut · commitment · ZK receipt · delegate)
-        │ commits handles tree
-   alice@bitcoin handle   (HandleOut · key rotation)
+        │ commits keynames tree
+   alice@bitcoin keyname   (KeynameOut · key rotation)
 ```
 
 The thick teal spine is the chain of trust; thin edges are supporting proofs.
 Each epoch's ZK status is explicit: a **genesis** (first) epoch commits its
-handles with **no ZK required**, while later epochs show the `fold`/`step`
-receipt that proves the transition. Handle nodes are colored by sovereignty
-(sovereign = solid spine, pending = dashed spine); a temporary handle is drawn
-as a dashed **HandleOut absent** node with the delegate signing it and a ∅ on
+keynames with **no ZK required**, while later epochs show the `fold`/`step`
+receipt that proves the transition. Keyname nodes are colored by sovereignty
+(sovereign = solid spine, pending = dashed spine); a temporary keyname is drawn
+as a dashed **KeynameOut absent** node with the delegate signing it and a ∅ on
 the epoch edge that excludes it.
 
 Click any proof node to drill into its **binary-radix path**: root → branch
@@ -87,7 +87,7 @@ Two fixtures ship with the demo:
 - **kitchen-sink** (`sample-kitchen.json`) — a delegated space with nine zones
   across three epochs: a genesis batch (no ZK), a mid epoch (covered
   recursively by the tip receipt), and the tip epoch (receipt in message).
-  Exercises sovereign / pending / dependent handles, inclusion and exclusion
+  Exercises sovereign / pending / dependent keynames, inclusion and exclusion
   proofs, delegate lookups, key rotation, and a `fold` receipt.
 - **real STARK** (`sample-inspect.json`) — a single real proof
   (`sunny@test10000`) with a `step` receipt.
@@ -116,9 +116,9 @@ type InspectReport = {
 };
 
 type Zone = {
-  handle: string; // "alice@bitcoin", "@bitcoin", "#222-2-2"
-  kind: 'space' | 'numeric' | 'handle';
-  parent?: string; // for handles, the parent space
+  keyname: string; // "alice@bitcoin", "@bitcoin", "#222-2-2"
+  kind: 'space' | 'numeric' | 'keyname';
+  parent?: string; // for keynames, the parent space
   sovereignty?: 'sovereign' | 'pending' | 'dependent';
   receipt?: ReceiptInfo; // decoded (not verified) ZK receipt, parent zones
   records?: { owner?: RecordSummary; delegate?: RecordSummary };
@@ -133,28 +133,28 @@ type ReceiptInfo = {
   policy_ok: boolean; // journal policy IDs match this build's FOLD/STEP image IDs
 };
 
-type RecordSummary = { seq: number; flags: number; canonical: string; handle: string };
+type RecordSummary = { seq: number; flags: number; canonical: string; keyname: string };
 
 type ProofPath = {
-  tree: 'spaces_root' | 'nums_root' | 'handles_root';
+  tree: 'spaces_root' | 'nums_root' | 'keynames_root';
   purpose:
     | 'space_utxo'
     | 'numeric_utxo'
     | 'commitment_tip'
     | 'commitment'
     | 'delegate_lookup' // parent's num_id → NumOut (may a delegate sign?)
-    | 'key_rotation' // handle's genesis num_id → current key
-    | 'handle_inclusion'
-    | 'handle_exclusion';
+    | 'key_rotation' // keyname's genesis num_id → current key
+    | 'keyname_inclusion'
+    | 'keyname_exclusion';
   root: string; // hex
   key: string;
   resolution: 'included' | 'provably_excluded' | 'incomplete';
-  provides_root?: 'handles_root'; // chains commitment → handles tree
+  provides_root?: 'keynames_root'; // chains commitment → keynames tree
   commitment?: CommitmentMeta; // present on commitment paths
   leaf?: {
     key: string;
     value_hash: string;
-    value_kind: 'SpaceOut' | 'NumOut' | 'Commitment' | 'CommitmentTip' | 'HandleOut' | 'Unknown';
+    value_kind: 'SpaceOut' | 'NumOut' | 'Commitment' | 'CommitmentTip' | 'KeynameOut' | 'Unknown';
     spent?: boolean; // for a NumOut leaf: dormant (rebindable) — still resolves
     matched: boolean;
   };
@@ -169,7 +169,7 @@ type ProofPath = {
 
 type CommitmentMeta = {
   block_height: number;
-  state_root: string; // hex — the committed handles-tree root for this epoch
+  state_root: string; // hex — the committed keynames-tree root for this epoch
   prev_root?: string; // hex — omitted for a genesis (first) commitment
   genesis: boolean; // true → committed with NO ZK receipt required
   directly_proven: boolean; // the message receipt's final_root equals state_root

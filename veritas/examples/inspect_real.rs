@@ -36,9 +36,9 @@ fn main() {
         let kind = match z.kind {
             ZoneKind::Space => "Space",
             ZoneKind::Numeric => "Numeric",
-            ZoneKind::Handle => "Handle",
+            ZoneKind::Keyname => "Keyname",
         };
-        eprintln!("  {} [{}] paths={}", z.handle, kind, z.paths.len());
+        eprintln!("  {} [{}] paths={}", z.keyname, kind, z.paths.len());
         for p in &z.paths {
             eprintln!(
                 "    {:?}/{:?} steps={} matched={}",

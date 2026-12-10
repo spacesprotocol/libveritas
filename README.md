@@ -4,7 +4,7 @@
 [![Docs.rs](https://docs.rs/libveritas/badge.svg)](https://docs.rs/libveritas)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Stateless verification for Bitcoin handles using the [Spaces protocol](https://spacesprotocol.org).
+Stateless verification for Bitcoin keynames using the [Spaces protocol](https://spacesprotocol.org).
 
 Similar to [BIP-353](https://en.bitcoin.it/wiki/BIP_0353), but replaces centralized ICANN signing keys with a permissionless trust anchor.
 
@@ -78,7 +78,7 @@ let ctx = QueryContext::new();
 let result = veritas.verify_message(&ctx, msg)?;
 
 for zone in &result.zones {
-    println!("{} -> {}", zone.handle, zone.sovereignty);
+    println!("{} -> {}", zone.keyname, zone.sovereignty);
 }
 ```
 
@@ -96,7 +96,7 @@ const ctx = new QueryContext();
 const result = veritas.verifyMessage(ctx, msg);
 
 for (const zone of result.zones()) {
-  console.log(`${zone.handle()} -> ${zone.sovereignty()}`);
+  console.log(`${zone.keyname()} -> ${zone.sovereignty()}`);
 }
 ```
 
@@ -116,7 +116,7 @@ let ctx = QueryContext()
 let result = try veritas.verifyMessage(ctx: ctx, msg: msg)
 
 for zone in result.zones() {
-    print("\(zone.handle()) -> \(zone.sovereignty())")
+    print("\(zone.keyname()) -> \(zone.sovereignty())")
 
     switch zone.commitment() {
     case .exists(_, _, _, let blockHeight, _):
@@ -145,7 +145,7 @@ val ctx = QueryContext()
 val result = veritas.verifyMessage(ctx, msg)
 
 for (zone in result.zones()) {
-    println("${zone.handle()} -> ${zone.sovereignty()}")
+    println("${zone.keyname()} -> ${zone.sovereignty()}")
 
     when (val c = zone.commitment()) {
         is CommitmentState.Exists ->
@@ -176,7 +176,7 @@ const msg = new Message(messageBytes);
 const result = veritas.verifyMessage(ctx, msg);
 
 for (const zone of result.zones()) {
-  console.log(`${zone.handle()} -> ${zone.sovereignty()}`);
+  console.log(`${zone.keyname()} -> ${zone.sovereignty()}`);
 }
 ```
 
@@ -193,7 +193,7 @@ ctx = QueryContext()
 result = veritas.verify_message(ctx, msg)
 
 for zone in result.zones():
-    print(f"{zone.handle()} -> {zone.sovereignty()}")
+    print(f"{zone.keyname()} -> {zone.sovereignty()}")
 ```
 
 ### Go
@@ -209,18 +209,18 @@ ctx := veritas.NewQueryContext()
 result, _ := v.VerifyMessage(ctx, msg)
 
 for _, zone := range result.Zones() {
-    fmt.Printf("%s -> %s\n", zone.Handle(), zone.Sovereignty())
+    fmt.Printf("%s -> %s\n", zone.Keyname(), zone.Sovereignty())
 }
 ```
 
 ## Query Context
 
-By default, all handles in a message are verified. Use `QueryContext` to verify specific handles or provide previously-known zones for incremental verification:
+By default, all keynames in a message are verified. Use `QueryContext` to verify specific keynames or provide previously-known zones for incremental verification:
 
 ```javascript
 const ctx = new QueryContext();
 
-// Only verify specific handles
+// Only verify specific keynames
 ctx.addRequest("alice@bitcoin");
 
 // Provide a previously stored zone for context
@@ -231,7 +231,7 @@ const result = veritas.verifyMessage(ctx, msg);
 
 ## Zone Comparison
 
-When you have multiple zone snapshots for the same handle, use `is_better_than` to determine which is more recent:
+When you have multiple zone snapshots for the same keyname, use `is_better_than` to determine which is more recent:
 
 ```javascript
 const better = newerZone.isBetterThan(olderZone); // true

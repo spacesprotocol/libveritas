@@ -26,7 +26,7 @@
 use crate::claim::{Claim, Proof};
 use crate::matching::{post_claims, profile_mentions, text_mentions};
 use crate::notary::{self, NotaryProof, Source};
-use crate::{Handle, HandleError, Platform, html, nostr};
+use crate::{Keyname, KeynameError, Platform, html, nostr};
 use serde::Deserialize;
 use std::fmt;
 
@@ -135,8 +135,8 @@ pub enum Failure {
     AccountMismatch {
         found: String,
     },
-    /// The account exists but doesn't point back at the handle.
-    HandleNotFound,
+    /// The account exists but doesn't point back at the keyname.
+    KeynameNotFound,
     BadResponse(String),
     BadNotaryProof(notary::Error),
 }
@@ -147,7 +147,7 @@ impl fmt::Display for Failure {
             Failure::NoProof => write!(f, "no proof to check"),
             Failure::NotFound => write!(f, "not found"),
             Failure::AccountMismatch { found } => write!(f, "belongs to another account ({found})"),
-            Failure::HandleNotFound => write!(f, "the account doesn't point back at the handle"),
+            Failure::KeynameNotFound => write!(f, "the account doesn't point back at the keyname"),
             Failure::BadResponse(m) => write!(f, "unexpected response: {m}"),
             Failure::BadNotaryProof(e) => write!(f, "notary proof: {e}"),
         }
@@ -196,7 +196,7 @@ enum Stage {
 }
 
 pub struct Check {
-    handle: Handle,
+    keyname: Keyname,
     claim: Claim,
     ctx: Context,
     methods: Vec<Method>,
@@ -211,11 +211,11 @@ enum Next {
 }
 
 impl Check {
-    /// `handle` is the name libveritas verified the record set for
-    /// (`Zone::handle`). Not the SIG record's handle field: libveritas checks
-    /// the SIG's canonical name, but not its handle.
-    pub fn new(claim: &Claim, handle: &str, ctx: &Context) -> Result<Check, HandleError> {
-        let handle = Handle::parse(handle)?;
+    /// `keyname` is the name libveritas verified the record set for
+    /// (`Zone::keyname`). Not the SIG record's keyname field: libveritas checks
+    /// the SIG's canonical name, but not its keyname.
+    pub fn new(claim: &Claim, keyname: &str, ctx: &Context) -> Result<Check, KeynameError> {
+        let keyname = Keyname::parse(keyname)?;
         let mut methods: Vec<Method> = claim
             .proofs
             .iter()
@@ -241,7 +241,7 @@ impl Check {
             _ => None,
         }));
         Ok(Check {
-            handle,
+            keyname,
             claim: claim.clone(),
             ctx: ctx.clone(),
             methods,
@@ -389,7 +389,7 @@ impl Check {
     }
 
     fn profile(&self, text: &str, links: &[String]) -> bool {
-        profile_mentions(text, links, &self.handle)
+        profile_mentions(text, links, &self.keyname)
     }
 
     // ---------- GitHub ----------
@@ -433,13 +433,13 @@ impl Check {
         } else if u
             .name
             .as_deref()
-            .is_some_and(|n| text_mentions(n, &self.handle))
+            .is_some_and(|n| text_mentions(n, &self.keyname))
         {
             Some(Source::DisplayName)
         } else if u
             .blog
             .as_deref()
-            .is_some_and(|b| text_mentions(b, &self.handle))
+            .is_some_and(|b| text_mentions(b, &self.keyname))
         {
             Some(Source::Website)
         } else {
@@ -461,14 +461,14 @@ impl Check {
             Ok(l) => l,
             Err(o) => return o,
         };
-        if links.iter().any(|l| text_mentions(&l.url, &self.handle)) {
+        if links.iter().any(|l| text_mentions(&l.url, &self.keyname)) {
             let id = match &self.methods[self.current] {
                 Method::GitHub(id) => Some(id.to_string()),
                 _ => None,
             };
             self.verified(Source::Website, self.claim.account.clone(), id)
         } else {
-            failed(Failure::HandleNotFound)
+            failed(Failure::KeynameNotFound)
         }
     }
 
@@ -498,14 +498,14 @@ impl Check {
             });
         }
         let account = self.claim.account.clone();
-        if text_mentions(&o.author_name, &self.handle) {
+        if text_mentions(&o.author_name, &self.keyname) {
             return self.verified(Source::DisplayName, account, None);
         }
         let text = html::parse(html::first_paragraph(&o.html).unwrap_or_default()).text;
-        if post_claims(&text, &self.handle) {
+        if post_claims(&text, &self.keyname) {
             self.verified(Source::Post, account, None)
         } else {
-            failed(Failure::HandleNotFound)
+            failed(Failure::KeynameNotFound)
         }
     }
 
@@ -540,11 +540,11 @@ impl Check {
         } else if p
             .display_name
             .as_deref()
-            .is_some_and(|n| text_mentions(n, &self.handle))
+            .is_some_and(|n| text_mentions(n, &self.keyname))
         {
             Source::DisplayName
         } else {
-            return failed(Failure::HandleNotFound);
+            return failed(Failure::KeynameNotFound);
         };
         self.verified(source, p.handle, Some(p.did))
     }
@@ -576,7 +576,7 @@ impl Check {
         let note = html::parse(&a.note);
         let source = if self.profile(&note.text, &note.links) {
             Source::Bio
-        } else if text_mentions(&a.display_name, &self.handle) {
+        } else if text_mentions(&a.display_name, &self.keyname) {
             Source::DisplayName
         } else if a.fields.iter().any(|f| {
             let v = html::parse(&f.value);
@@ -584,7 +584,7 @@ impl Check {
         }) {
             Source::Website
         } else {
-            return failed(Failure::HandleNotFound);
+            return failed(Failure::KeynameNotFound);
         };
         self.verified(source, self.claim.account.clone(), Some(a.id))
     }
@@ -612,7 +612,7 @@ impl Check {
         if self.profile(&about.text, &about.links) {
             self.verified(Source::Bio, u.id, None)
         } else {
-            failed(Failure::HandleNotFound)
+            failed(Failure::KeynameNotFound)
         }
     }
 
@@ -640,11 +640,11 @@ impl Check {
             .lines()
             .map(str::trim)
             .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .any(|l| Handle::parse(l).is_ok_and(|h| h == self.handle));
+            .any(|l| Keyname::parse(l).is_ok_and(|h| h == self.keyname));
         if listed {
             self.verified(Source::WellKnown, self.claim.account.clone(), None)
         } else {
-            failed(Failure::HandleNotFound)
+            failed(Failure::KeynameNotFound)
         }
     }
 
@@ -680,13 +680,13 @@ impl Check {
         let Some(profile) = newest else {
             return Outcome::Unavailable("no profile found on the relays".into());
         };
-        let handle = serde_json::from_str::<serde_json::Value>(&profile.content)
+        let keyname = serde_json::from_str::<serde_json::Value>(&profile.content)
             .ok()
-            .and_then(|v| v.get("handle")?.as_str().map(String::from));
-        if handle.is_some_and(|h| Handle::parse(&h).is_ok_and(|h| h == self.handle)) {
-            self.verified(Source::HandleField, self.claim.account.clone(), None)
+            .and_then(|v| v.get("keyname")?.as_str().map(String::from));
+        if keyname.is_some_and(|h| Keyname::parse(&h).is_ok_and(|h| h == self.keyname)) {
+            self.verified(Source::KeynameField, self.claim.account.clone(), None)
         } else {
-            failed(Failure::HandleNotFound)
+            failed(Failure::KeynameNotFound)
         }
     }
 
@@ -695,7 +695,7 @@ impl Check {
     fn notary(&self, proof: &NotaryProof) -> Outcome {
         match proof.verify(
             self.claim.platform,
-            self.handle.as_str(),
+            self.keyname.as_str(),
             &self.claim.account,
             &self.ctx.trusted_notaries,
         ) {

@@ -1,32 +1,33 @@
-//! Decide whether profile text or a post points at a handle.
+//! Decide whether profile text or a post points at a keyname.
 //!
-//! Matching is a plain text scan: a handle counts wherever it appears with
+//! Matching is a plain text scan: a keyname counts wherever it appears with
 //! word boundaries, including inside a link (`nacho.io/alice@bitcoin`,
 //! `example.com/x/alice@bitcoin`). Links aren't parsed. Profile fields are
-//! written by the account owner, and a badge also needs the handle's signed
+//! written by the account owner, and a badge also needs the keyname's signed
 //! records to claim the account, so the only thing to guard against is a
-//! handle-like string appearing innocently. Hence the boundaries:
+//! keyname-like string appearing innocently. Hence the boundaries:
 //! `alice@bitcoin.com`, `xalice@bitcoin` and `pay.alice@bitcoin` don't match
 //! `alice@bitcoin`.
 //!
 //! What counts depends on who wrote the text:
-//! - Profile fields ([`profile_mentions`]): the handle anywhere counts. Only
+//! - Profile fields ([`profile_mentions`]): the keyname anywhere counts. Only
 //!   the owner writes their profile, so the badge means "this account
-//!   publicly links to this handle".
-//! - Posts ([`post_claims`]): must start with [`POST_PREFIX`] and the handle.
-//!   Posts mention other people all the time ("alice@bitcoin is an idiot").
+//!   publicly links to this keyname".
+//! - Posts ([`post_claims`]): must start with the keyname followed by
+//!   [`POST_SUFFIX`], i.e. `alice@bitcoin is my keyname.` Posts mention other
+//!   people all the time ("alice@bitcoin is an idiot").
 
-use crate::Handle;
+use crate::Keyname;
 
 fn is_label_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '-'
 }
 
-/// Whether `text` contains the handle with word boundaries. `%40` counts as
+/// Whether `text` contains the keyname with word boundaries. `%40` counts as
 /// `@`, for links that percent-encode it.
-pub fn text_mentions(text: &str, handle: &Handle) -> bool {
+pub fn text_mentions(text: &str, keyname: &Keyname) -> bool {
     let hay = text.to_lowercase().replace("%40", "@");
-    let needle = handle.as_str();
+    let needle = keyname.as_str();
     hay.match_indices(needle).any(|(i, _)| {
         let before = hay[..i].chars().next_back();
         let bad_before = matches!(before, Some(c) if is_label_char(c) || c == '.' || c == '_');
@@ -34,7 +35,7 @@ pub fn text_mentions(text: &str, handle: &Handle) -> bool {
     })
 }
 
-/// Whether the text after a handle ends it: `alice@bitcoin.com`,
+/// Whether the text after a keyname ends it: `alice@bitcoin.com`,
 /// `alice@bitcoins` and `alice@bitcoin@x` continue it; `alice@bitcoin.`
 /// ends a sentence.
 fn ends_at_boundary(after: &str) -> bool {
@@ -46,31 +47,37 @@ fn ends_at_boundary(after: &str) -> bool {
     }
 }
 
-/// The sentence a post must start with to claim a handle.
-pub const POST_PREFIX: &str = "Verifying myself: I am ";
+/// What follows the keyname in a claiming post: `alice@bitcoin is my keyname.`
+pub const POST_SUFFIX: &str = " is my keyname";
 
-/// Whether a post claims `handle`: it starts with
-/// `Verifying myself: I am <handle>` (case-insensitive, leading whitespace
-/// ignored), the handle ending at a word boundary. Anything may follow, such
-/// as a link.
-pub fn post_claims(text: &str, handle: &Handle) -> bool {
-    let t = text.trim_start().to_lowercase();
-    let want = format!("{}{}", POST_PREFIX.to_lowercase(), handle.as_str());
-    t.strip_prefix(&want).is_some_and(ends_at_boundary)
+/// The post that claims `keyname`, e.g. `alice@bitcoin is my keyname.`
+pub fn post_text(keyname: &Keyname) -> String {
+    format!("{}{}.", keyname.as_str(), POST_SUFFIX)
 }
 
-/// Whether a profile field points at `handle`: in its text or in one of its
+/// Whether a post claims `keyname`: it starts with `<keyname> is my keyname`
+/// (case-insensitive, leading whitespace ignored), ending at a word boundary.
+/// The final period is optional and anything may follow, such as a link.
+pub fn post_claims(text: &str, keyname: &Keyname) -> bool {
+    let t = text.trim_start().to_lowercase();
+    let want = format!("{}{}", keyname.as_str(), POST_SUFFIX);
+    t.strip_prefix(&want).is_some_and(|rest| {
+        !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '@')
+    })
+}
+
+/// Whether a profile field points at `keyname`: in its text or in one of its
 /// link targets.
-pub fn profile_mentions(text: &str, links: &[String], handle: &Handle) -> bool {
-    text_mentions(text, handle) || links.iter().any(|l| text_mentions(l, handle))
+pub fn profile_mentions(text: &str, links: &[String], keyname: &Keyname) -> bool {
+    text_mentions(text, keyname) || links.iter().any(|l| text_mentions(l, keyname))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn h(s: &str) -> Handle {
-        Handle::parse(s).unwrap()
+    fn h(s: &str) -> Keyname {
+        Keyname::parse(s).unwrap()
     }
 
     #[test]
@@ -136,24 +143,31 @@ mod tests {
     fn posts_need_the_sentence() {
         let alice = h("alice@bitcoin");
         for t in [
-            "Verifying myself: I am alice@bitcoin",
-            "Verifying myself: I am alice@bitcoin nacho.io/alice@bitcoin",
-            "  verifying myself: i am Alice@Bitcoin.",
-            "Verifying myself: I am alice@bitcoin https://t.co/x",
+            "alice@bitcoin is my keyname.",
+            "alice@bitcoin is my keyname",
+            "alice@bitcoin is my keyname. nacho.io/alice@bitcoin",
+            "  Alice@Bitcoin is my Keyname!",
+            "alice@bitcoin is my keyname https://t.co/x",
+            "alice@bitcoin is my keyname.\nmore text",
         ] {
             assert!(post_claims(t, &alice), "{t:?} should claim");
         }
         for t in [
             "alice@bitcoin is an idiot",
             "big fan of alice@bitcoin",
-            "@bob Verifying myself: I am alice@bitcoin",
-            "lol \"Verifying myself: I am alice@bitcoin\"",
-            "Verifying myself: I am nacho.io/alice@bitcoin",
-            "Verifying myself: I am alice@bitcoin.com",
-            "Verifying myself: I am alice@bitcoins",
+            "@bob alice@bitcoin is my keyname.",
+            "lol \"alice@bitcoin is my keyname.\"",
+            "nacho.io/alice@bitcoin is my keyname.",
+            "alice@bitcoin.com is my keyname.",
+            "alice@bitcoins is my keyname.",
+            "alice@bitcoin is my keynames",
+            "alice@bitcoin is my keyname-ish",
+            "Verifying myself: I am alice@bitcoin",
         ] {
             assert!(!post_claims(t, &alice), "{t:?} should not claim");
         }
+        assert_eq!(post_text(&alice), "alice@bitcoin is my keyname.");
+        assert!(post_claims(&post_text(&alice), &alice));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # @spacesprotocol/react-native-libveritas
 
-React Native bindings for [libveritas](https://github.com/spacesprotocol/libveritas) — stateless verification for Bitcoin handles using the [Spaces protocol](https://spacesprotocol.org).
+React Native bindings for [libveritas](https://github.com/spacesprotocol/libveritas) — stateless verification for Bitcoin keynames using the [Spaces protocol](https://spacesprotocol.org).
 
 ## Installation
 
@@ -34,7 +34,7 @@ const veritas = new Veritas(anchors);
 
 console.log(`Anchors: ${veritas.oldestAnchor()} .. ${veritas.newestAnchor()}`);
 
-// Build query context (empty = verify all handles)
+// Build query context (empty = verify all keynames)
 const ctx = new QueryContext();
 ctx.addRequest('alice@bitcoin');
 
@@ -44,7 +44,7 @@ const result = veritas.verifyMessage(ctx, msg);
 
 // Inspect verified zones
 for (const zone of result.zones()) {
-  console.log(`${zone.handle()} -> ${zone.sovereignty()}`);
+  console.log(`${zone.keyname()} -> ${zone.sovereignty()}`);
 
   // Store zone for later comparison
   const bytes = zone.toBytes();
@@ -109,22 +109,22 @@ const updatedBytes = msg.toBytes();
 
 ### Verifying account claims
 
-A handle's records can claim accounts on other platforms
+A keyname's records can claim accounts on other platforms
 (`github: ["buffrr", "id:41967894"]`). `verifyClaims` checks that each account
-points back at the handle, using React Native's `fetch` and `WebSocket`:
+points back at the keyname, using React Native's `fetch` and `WebSocket`:
 
 ```typescript
 import { zoneClaims, verifyClaims, ClaimOutcome_Tags } from "@spacesprotocol/react-native-libveritas";
 
 const claims = zoneClaims(zone);
-const outcomes = await verifyClaims(claims, zone.handle, {
+const outcomes = await verifyClaims(claims, zone.keyname, {
   onResult: (i, outcome) => {
     if (outcome.tag === ClaimOutcome_Tags.Verified) showBadge(claims[i]);
   },
 });
 ```
 
-Always pass the verified `zone.handle`, never the handle field of a SIG record.
+Always pass the verified `zone.keyname`, never the keyname field of a SIG record.
 Options: `context` (`trustedNotaries`, `nostrRelays`, ...), `fetch`,
 `queryRelays`, `timeoutMs`, `signal`, `maxConcurrent`. For full control, drive
 `ClaimCheck` yourself: `start()`, then `onResponse` / `onError` / `onEvents`

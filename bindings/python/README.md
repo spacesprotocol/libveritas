@@ -1,6 +1,6 @@
 # libveritas
 
-Python bindings for [libveritas](https://github.com/spacesprotocol/libveritas) — stateless verification for Bitcoin handles using the [Spaces protocol](https://spacesprotocol.org).
+Python bindings for [libveritas](https://github.com/spacesprotocol/libveritas) — stateless verification for Bitcoin keynames using the [Spaces protocol](https://spacesprotocol.org).
 
 ## Installation
 
@@ -19,7 +19,7 @@ veritas = Veritas(anchors)
 
 print(f"Anchors: {veritas.oldest_anchor()} .. {veritas.newest_anchor()}")
 
-# Build query context (empty = verify all handles)
+# Build query context (empty = verify all keynames)
 ctx = QueryContext()
 
 # Verify a message
@@ -28,7 +28,7 @@ result = veritas.verify_message(ctx, msg)
 
 # Inspect verified zones
 for zone in result.zones():
-    print(f"{zone.handle()} -> {zone.sovereignty()}")
+    print(f"{zone.keyname()} -> {zone.sovereignty()}")
 
 # Get certificates
 for cert in result.certificates():

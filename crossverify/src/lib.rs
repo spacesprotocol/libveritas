@@ -1,8 +1,8 @@
-//! Cross-platform account verification for Spaces handles.
+//! Cross-platform account verification for Spaces keynames.
 //!
-//! A handle's signed SIP-7 record set claims an account on another
+//! A keyname's signed SIP-7 record set claims an account on another
 //! platform (`{ "key": "github", "value": ["buffrr", "id:41967894"] }`);
-//! this crate checks that the account points back at the handle. The client
+//! this crate checks that the account points back at the keyname. The client
 //! passes in each claim as its record key and values ([`Claim`]); SIP-7
 //! parsing stays in libveritas. See `design.md` in the repository root.
 //!
@@ -15,10 +15,10 @@
 //! - [`claim`]: reading a claim's values.
 //! - [`check`]: the step machine, per platform.
 //! - [`platform`]: platforms, record keys and account formats.
-//! - [`matching`]: whether profile text, a link or a post points at a handle.
+//! - [`matching`]: whether profile text, a link or a post points at a keyname.
 //! - [`notary`]: notary-signed proofs, for platforms a client can't check
 //!   itself (Telegram, Instagram).
-//! - [`nostr`]: npubs and event verification (NIP-SPACES).
+//! - [`nostr`]: npubs and event verification (NIP-KEYNAMES).
 //!
 //! Dependencies match libveritas (bitcoin 0.32 / secp256k1 0.29, serde_json)
 //! so the crate can live next to it in the same bindings.
@@ -27,7 +27,7 @@ pub mod check;
 pub mod claim;
 #[cfg(feature = "fetch")]
 pub mod fetch;
-mod handle;
+mod keyname;
 mod html;
 pub mod matching;
 pub mod nostr;
@@ -38,6 +38,6 @@ pub use check::{
     Check, Context, Failure, Outcome, RelayQuery, Request, Response, Step, Verified, Via,
 };
 pub use claim::{Claim, ClaimError, Proof};
-pub use handle::{Handle, HandleError};
+pub use keyname::{Keyname, KeynameError};
 pub use notary::Source;
 pub use platform::Platform;

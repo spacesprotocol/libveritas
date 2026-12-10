@@ -23,7 +23,7 @@ struct Verify {
         let veritas = try Veritas.withDevMode(anchors: anchors)
         print("anchors: \(veritas.oldestAnchor()) .. \(veritas.newestAnchor())")
 
-        // Build query context (empty = verify all handles)
+        // Build query context (empty = verify all keynames)
         let ctx = QueryContext()
 
         // Verify message
@@ -34,7 +34,7 @@ struct Verify {
         let zones = result.zones()
         print("\n\(zones.count) zones verified:")
         for z in zones {
-            print("  \(z.handle()) -> \(z.sovereignty()) (anchor \(z.anchor()))")
+            print("  \(z.keyname()) -> \(z.sovereignty()) (anchor \(z.anchor()))")
 
             switch z.commitment() {
             case .exists(let stateRoot, _, _, let blockHeight, _):
@@ -59,15 +59,15 @@ struct Verify {
         if zones.count >= 2 {
             do {
                 let better = try zones[0].isBetterThan(other: zones[1])
-                print("\n\(zones[0].handle()) better than \(zones[1].handle())? \(better)")
+                print("\n\(zones[0].keyname()) better than \(zones[1].keyname())? \(better)")
             } catch {
-                print("\nisBetterThan: \(error) (expected — different handles)")
+                print("\nisBetterThan: \(error) (expected — different keynames)")
             }
         }
 
         // Zone bytes for storage
         let sovereignBytes = zones[0].toBytes()
-        print("\n\(zones[0].handle()) zone bytes: \(sovereignBytes.count) bytes")
+        print("\n\(zones[0].keyname()) zone bytes: \(sovereignBytes.count) bytes")
 
         // Certificates
         let certs = result.certificates()
@@ -77,7 +77,7 @@ struct Verify {
         }
 
         // Single certificate lookup
-        if let alice = try result.certificate(handle: "alice@sovereign") {
+        if let alice = try result.certificate(keyname: "alice@sovereign") {
             print("\nalice@sovereign certificate: \(alice.subject) [\(alice.certType)]")
         }
 

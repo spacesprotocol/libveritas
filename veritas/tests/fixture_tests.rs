@@ -78,13 +78,13 @@ fn test_no_delegate_info_provided() {
 fn test_kitchen_sink() {
     let mut state = ChainState::new();
     let fixture = kitchen_sink();
-    let states = fixture.handle_states();
+    let states = fixture.keyname_states();
 
     let mut runner = FixtureRunner::new(&mut state, fixture);
     runner.run(&mut state);
     let latest_root = runner
-        .handles
-        .handle_tree
+        .keynames
+        .keyname_tree
         .compute_root()
         .expect("compute root");
 
@@ -108,7 +108,7 @@ fn test_kitchen_sink() {
     let parent_zone = res
         .zones
         .iter()
-        .find(|z| z.handle.is_single_label())
+        .find(|z| z.keyname.is_single_label())
         .expect("missing parent");
 
     let ProvableOption::Exists { value: commitment } = &parent_zone.commitment else {
@@ -119,12 +119,12 @@ fn test_kitchen_sink() {
     assert_eq!(commitment.onchain.state_root, latest_root);
 
     for zone in res.zones {
-        if zone.handle.is_single_label() {
+        if zone.keyname.is_single_label() {
             continue;
         }
         let expected = states
-            .sovereignty(&zone.handle.subspace().unwrap().to_string())
-            .expect("handle exists");
+            .sovereignty(&zone.keyname.subspace().unwrap().to_string())
+            .expect("keyname exists");
 
         assert_eq!(expected, zone.sovereignty);
     }
@@ -150,7 +150,7 @@ fn test_inspect_proof_shape() {
     // First zone must be the parent space.
     let parent = &report.zones[0];
     assert!(parent.parent.is_none());
-    assert!(parent.handle.starts_with('@'));
+    assert!(parent.keyname.starts_with('@'));
     let parent_path_count = parent.paths.len();
     assert!(parent_path_count > 0, "parent should have paths");
 
@@ -172,31 +172,31 @@ fn test_inspect_proof_shape() {
         "parent should have a tip commitment path"
     );
 
-    // At least one handle zone.
-    let handle_zones: Vec<_> = report.zones.iter().filter(|z| z.parent.is_some()).collect();
-    assert!(!handle_zones.is_empty(), "expected handle zones");
-    let h = handle_zones[0];
+    // At least one keyname zone.
+    let keyname_zones: Vec<_> = report.zones.iter().filter(|z| z.parent.is_some()).collect();
+    assert!(!keyname_zones.is_empty(), "expected keyname zones");
+    let h = keyname_zones[0];
 
-    // A handle inherits the parent's identity (space ownership) path...
+    // A keyname inherits the parent's identity (space ownership) path...
     assert!(
         h.paths
             .iter()
             .any(|p| matches!(p.purpose, ProofPurpose::SpaceUtxo)),
-        "handle should inherit the parent space ownership path"
+        "keyname should inherit the parent space ownership path"
     );
-    // ...carries its own epoch commitment linking to the handles root...
+    // ...carries its own epoch commitment linking to the keynames root...
     assert!(
         h.paths
             .iter()
             .any(|p| matches!(p.purpose, ProofPurpose::Commitment)
-                && matches!(p.provides_root, Some(TreeKind::HandlesRoot))),
-        "handle should have an epoch commitment providing the handles root"
+                && matches!(p.provides_root, Some(TreeKind::KeynamesRoot))),
+        "keyname should have an epoch commitment providing the keynames root"
     );
-    // ...and its own handles-tree inclusion/exclusion path.
+    // ...and its own keynames-tree inclusion/exclusion path.
     assert!(
         h.paths
             .iter()
-            .any(|p| matches!(p.tree, TreeKind::HandlesRoot))
+            .any(|p| matches!(p.tree, TreeKind::KeynamesRoot))
     );
 
     // Parent is on-chain → Sovereign, and its bundle carried a ZK receipt
@@ -212,14 +212,14 @@ fn test_inspect_proof_shape() {
     );
     assert!(matches!(receipt.kind.as_str(), "fold" | "step"));
 
-    // Every handle zone reports a sovereignty, and kitchen_sink stages
-    // temporary (Dependent) handles.
-    assert!(handle_zones.iter().all(|z| z.sovereignty.is_some()));
+    // Every keyname zone reports a sovereignty, and kitchen_sink stages
+    // temporary (Dependent) keynames.
+    assert!(keyname_zones.iter().all(|z| z.sovereignty.is_some()));
     assert!(
-        handle_zones
+        keyname_zones
             .iter()
             .any(|z| matches!(z.sovereignty, Some(SovereigntyState::Dependent))),
-        "expected at least one dependent (temporary) handle"
+        "expected at least one dependent (temporary) keyname"
     );
 
     // Every path resolves to a concrete state (no field left unset).
@@ -272,7 +272,7 @@ fn inspect_flags_invalid_records() {
     // deterministic and can collide with the fixture's own space key.)
     let canonical = SName::from_space(&bundle.subject);
     let unsigned = UnsignedRecordSet {
-        handle: canonical.clone(),
+        keyname: canonical.clone(),
         canonical: canonical.clone(),
         flags: sip7::SIG_PRIMARY_ZONE,
         records: sip7::RecordSet::pack(vec![sip7::Record::txt("name", &["nope"])])
@@ -289,7 +289,7 @@ fn inspect_flags_invalid_records() {
     let parent = report
         .zones
         .iter()
-        .find(|z| z.handle == canonical.to_string())
+        .find(|z| z.keyname == canonical.to_string())
         .expect("parent zone");
     assert_eq!(
         parent.records.owner.as_ref().map(|r| r.signature),
@@ -297,7 +297,7 @@ fn inspect_flags_invalid_records() {
         "inspect should flag records with a bad signature as Invalid"
     );
 
-    // The fixture's genuinely owner-signed handle records are flagged Valid.
+    // The fixture's genuinely owner-signed keyname records are flagged Valid.
     assert!(
         report
             .zones
@@ -305,6 +305,30 @@ fn inspect_flags_invalid_records() {
             .filter(|z| z.parent.is_some())
             .filter_map(|z| z.records.owner.as_ref())
             .any(|r| r.signature == SigStatus::Valid),
-        "valid handle records should be flagged Valid"
+        "valid keyname records should be flagged Valid"
     );
+}
+
+#[test]
+fn zone_json_accepts_pre_keyname_field() {
+    let mut state = ChainState::new();
+    let mut runner = FixtureRunner::new(&mut state, kitchen_sink());
+    let msg = state.message(vec![runner.build_bundle()]);
+    let res = state
+        .veritas()
+        .verify_with_options(&QueryContext::new(), msg, libveritas::VERIFY_DEV_MODE)
+        .expect("valid");
+    let zone = res.zones.first().unwrap();
+
+    let json = serde_json::to_value(zone).unwrap();
+    assert!(json.get("keyname").is_some() && json.get("handle").is_none());
+
+    // Zones stored before the rename used `handle`.
+    let mut old = json.clone();
+    let obj = old.as_object_mut().unwrap();
+    let v = obj.remove("keyname").unwrap();
+    obj.insert("handle".into(), v);
+    let back: libveritas::Zone = serde_json::from_value(old).unwrap();
+    assert_eq!(back.keyname, zone.keyname);
+    assert_eq!(serde_json::to_value(&back).unwrap(), json);
 }

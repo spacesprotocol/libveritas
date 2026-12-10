@@ -6,7 +6,7 @@ use bitcoin::secp256k1::rand;
 use bitcoin::{BlockHash, OutPoint, ScriptBuf, Txid};
 use borsh::{BorshDeserialize, BorshSerialize};
 use libveritas::cert::{
-    Certificate, HandleOut, HandleSubtree, KeyHash, NumsSubtree, Signature, SpacesSubtree, Witness,
+    Certificate, KeynameOut, KeynameSubtree, KeyHash, NumsSubtree, Signature, SpacesSubtree, Witness,
 };
 use libveritas::msg::{self, Message, QueryContext};
 use libveritas::{ProvableOption, SovereigntyState, Veritas, Zone, hash_signable_message};
@@ -203,23 +203,23 @@ pub struct TestChain {
     pub block_height: u32,
 }
 
-pub struct TestHandleTree {
+pub struct TestKeynameTree {
     pub space: SLabel,
     pub ds: TestDelegatedSpace,
-    pub handle_tree: SubTree<Sha256Hasher>,
+    pub keyname_tree: SubTree<Sha256Hasher>,
     pub commitments: Vec<TestCommitmentBundle>,
-    pub staged: HashMap<Subname, StagedHandle>,
+    pub staged: HashMap<Subname, StagedKeyname>,
 }
 
-pub struct StagedHandle {
-    pub handle: TestHandle,
+pub struct StagedKeyname {
+    pub keyname: TestKeyname,
     pub signature: Signature,
 }
 
 pub struct TestCommitmentBundle {
     root: [u8; 32],
-    handles: HashMap<Subname, TestHandle>,
-    handle_tree: SubTree<Sha256Hasher>,
+    keynames: HashMap<Subname, TestKeyname>,
+    keyname_tree: SubTree<Sha256Hasher>,
     receipt: Option<Receipt>,
 }
 
@@ -427,29 +427,29 @@ impl TestChain {
     }
 }
 
-pub struct TestHandle {
+pub struct TestKeyname {
     pub name: Subname,
     pub genesis_spk: ScriptBuf,
     pub keypair: Keypair,
 }
 
-impl TestHandleTree {
+impl TestKeynameTree {
     pub fn new(ds: &TestDelegatedSpace) -> Self {
         Self {
             space: ds.space.label(),
             ds: ds.clone(),
-            handle_tree: SubTree::empty(),
+            keyname_tree: SubTree::empty(),
             commitments: vec![],
             staged: Default::default(),
         }
     }
 
-    pub fn add_handle(&mut self, name: &str) {
+    pub fn add_keyname(&mut self, name: &str) {
         let label = label(name);
         let label_hash = KeyHash::hash(label.as_slabel().as_ref());
         assert!(
             !self
-                .handle_tree
+                .keyname_tree
                 .contains(&label_hash)
                 .expect("complete tree"),
             "already exists"
@@ -457,7 +457,7 @@ impl TestHandleTree {
         assert!(!self.staged.contains_key(&label), "already staged");
 
         let (genesis_spk, keypair) = gen_p2tr_spk();
-        let handle = TestHandle {
+        let keyname = TestKeyname {
             name: label,
             genesis_spk: genesis_spk.clone(),
             keypair,
@@ -469,7 +469,7 @@ impl TestHandleTree {
             anchor: 0,
             sovereignty: SovereigntyState::Dependent,
             canonical: h.clone(),
-            handle: h,
+            keyname: h,
             alias: None,
             script_pubkey: genesis_spk,
             fallback_records: sip7::RecordSet::default(),
@@ -481,32 +481,32 @@ impl TestHandleTree {
         };
 
         let signature = sign_zone(&zone, &self.ds.ptr.keypair);
-        let staged = StagedHandle { handle, signature };
+        let staged = StagedKeyname { keyname, signature };
 
-        self.staged.insert(staged.handle.name.clone(), staged);
+        self.staged.insert(staged.keyname.name.clone(), staged);
     }
 
     pub fn commit(&mut self, chain: &mut TestChain) {
-        assert!(!self.staged.is_empty(), "no handles to commit");
+        assert!(!self.staged.is_empty(), "no keynames to commit");
 
-        let initial_root = self.handle_tree.compute_root().expect("compute root");
-        let handles: HashMap<Subname, TestHandle> = std::mem::take(&mut self.staged)
+        let initial_root = self.keyname_tree.compute_root().expect("compute root");
+        let keynames: HashMap<Subname, TestKeyname> = std::mem::take(&mut self.staged)
             .into_iter()
-            .map(|(k, v)| (k, v.handle))
+            .map(|(k, v)| (k, v.keyname))
             .collect();
 
-        for handle in handles.values() {
-            let handle_key = KeyHash::hash(handle.name.as_slabel().as_ref());
-            let handle_out = HandleOut {
-                name: handle.name.as_slabel().clone(),
-                spk: handle.genesis_spk.clone(),
+        for keyname in keynames.values() {
+            let keyname_key = KeyHash::hash(keyname.name.as_slabel().as_ref());
+            let keyname_out = KeynameOut {
+                name: keyname.name.as_slabel().clone(),
+                spk: keyname.genesis_spk.clone(),
             };
-            self.handle_tree
-                .insert(handle_key, ValueOrHash::Value(handle_out.to_vec()))
-                .expect("insert handle");
+            self.keyname_tree
+                .insert(keyname_key, ValueOrHash::Value(keyname_out.to_vec()))
+                .expect("insert keyname");
         }
 
-        let final_root = self.handle_tree.compute_root().expect("compute root");
+        let final_root = self.keyname_tree.compute_root().expect("compute root");
         let onchain_commitment = chain.insert_commitment(&self.ds, final_root);
 
         let receipt = if onchain_commitment.prev_root.is_some() {
@@ -536,8 +536,8 @@ impl TestHandleTree {
 
         self.commitments.push(TestCommitmentBundle {
             root: final_root,
-            handles,
-            handle_tree: self.handle_tree.clone(),
+            keynames,
+            keyname_tree: self.keyname_tree.clone(),
             receipt,
         })
     }
@@ -546,13 +546,13 @@ impl TestHandleTree {
     ///
     /// * `chain` - The chain snapshot at the anchor time (must match anchor roots)
     /// * `commitment_idx` - Which commitment to include
-    /// * `handle_names` - Handle subjects to include (empty for root-only)
+    /// * `keyname_names` - Keyname subjects to include (empty for root-only)
     /// * `anchor` - The chain anchor for the message
     pub fn build_message(
         &self,
         chain: &TestChain,
         commitment_idx: usize,
-        handle_names: &[&str],
+        keyname_names: &[&str],
         anchor: &ChainAnchor,
     ) -> Message {
         let tcb = &self.commitments[commitment_idx];
@@ -573,28 +573,28 @@ impl TestHandleTree {
         // Commitment key for the commitment being proven
         nums_keys.push(CommitmentKey::new::<KeyHash>(&self.space, tcb.root).into());
 
-        // --- Handle tree keys + handles ---
-        let mut handle_keys: Vec<[u8; 32]> = Vec::new();
-        let mut handles: Vec<msg::Handle> = Vec::new();
+        // --- Keyname tree keys + keynames ---
+        let mut keyname_keys: Vec<[u8; 32]> = Vec::new();
+        let mut keynames: Vec<msg::Keyname> = Vec::new();
 
-        for &name in handle_names {
+        for &name in keyname_names {
             let l = label(name);
             let label_hash = KeyHash::hash(l.as_slabel().as_ref());
-            handle_keys.push(label_hash);
+            keyname_keys.push(label_hash);
 
-            // Find handle across all commitments up to this one
-            let handle = self.commitments[..=commitment_idx]
+            // Find keyname across all commitments up to this one
+            let keyname = self.commitments[..=commitment_idx]
                 .iter()
-                .find_map(|c| c.handles.get(&l))
-                .expect("handle must exist in a previous commitment");
+                .find_map(|c| c.keynames.get(&l))
+                .expect("keyname must exist in a previous commitment");
 
-            // Handle's num ID for key rotation lookup (proves non-existence in nums tree)
-            let handle_num_id = NumId::from_spk::<KeyHash>(handle.genesis_spk.clone());
-            nums_keys.push(handle_num_id.into());
+            // Keyname's num ID for key rotation lookup (proves non-existence in nums tree)
+            let keyname_num_id = NumId::from_spk::<KeyHash>(keyname.genesis_spk.clone());
+            nums_keys.push(keyname_num_id.into());
 
-            handles.push(msg::Handle {
+            keynames.push(msg::Keyname {
                 name: l,
-                genesis_spk: handle.genesis_spk.clone(),
+                genesis_spk: keyname.genesis_spk.clone(),
                 records: None,
                 signature: None, // Final cert - no signature
             });
@@ -609,10 +609,10 @@ impl TestHandleTree {
             .nums_tree
             .prove(&nums_keys, ProofType::Standard)
             .expect("prove nums");
-        let handles_proof = tcb
-            .handle_tree
-            .prove(&handle_keys, ProofType::Standard)
-            .expect("prove handles");
+        let keynames_proof = tcb
+            .keyname_tree
+            .prove(&keyname_keys, ProofType::Standard)
+            .expect("prove keynames");
 
         // --- Build message ---
         Message {
@@ -625,8 +625,8 @@ impl TestHandleTree {
                 subject: self.space.clone(),
                 receipt: tcb.receipt.clone(),
                 epochs: vec![msg::Epoch {
-                    tree: HandleSubtree(handles_proof),
-                    handles,
+                    tree: KeynameSubtree(keynames_proof),
+                    keynames,
                 }],
                 records: None,
                 delegate_records: None,
@@ -634,22 +634,22 @@ impl TestHandleTree {
         }
     }
 
-    /// Build a temporary certificate message for a staged (uncommitted) handle.
+    /// Build a temporary certificate message for a staged (uncommitted) keyname.
     ///
-    /// The handle must be in `staged`. The message includes an exclusion proof
-    /// (handle not in tree) and the pre-computed signature from the delegate.
+    /// The keyname must be in `staged`. The message includes an exclusion proof
+    /// (keyname not in tree) and the pre-computed signature from the delegate.
     pub fn build_temporary_message(
         &self,
         chain: &TestChain,
         commitment_idx: usize,
-        handle_name: &str,
+        keyname_name: &str,
         anchor: &ChainAnchor,
     ) -> Message {
         let tcb = &self.commitments[commitment_idx];
         let staged = self
             .staged
-            .get(&label(handle_name))
-            .expect("handle must be staged");
+            .get(&label(keyname_name))
+            .expect("keyname must be staged");
 
         // --- Spaces tree keys ---
         let spaces_keys: Vec<[u8; 32]> = vec![
@@ -663,13 +663,13 @@ impl TestHandleTree {
         nums_keys.push(CommitmentTipKey::from_slabel::<KeyHash>(&self.space).into());
         nums_keys.push(CommitmentKey::new::<KeyHash>(&self.space, tcb.root).into());
 
-        // Handle's num ID for key rotation (exclusion proof — handle never on-chain)
-        let handle_num_id = NumId::from_spk::<KeyHash>(staged.handle.genesis_spk.clone());
-        nums_keys.push(handle_num_id.into());
+        // Keyname's num ID for key rotation (exclusion proof — keyname never on-chain)
+        let keyname_num_id = NumId::from_spk::<KeyHash>(staged.keyname.genesis_spk.clone());
+        nums_keys.push(keyname_num_id.into());
 
-        // --- Handle exclusion proof ---
-        let handle_key = KeyHash::hash(staged.handle.name.as_slabel().as_ref());
-        let handle_keys: Vec<[u8; 32]> = vec![handle_key];
+        // --- Keyname exclusion proof ---
+        let keyname_key = KeyHash::hash(staged.keyname.name.as_slabel().as_ref());
+        let keyname_keys: Vec<[u8; 32]> = vec![keyname_key];
 
         // --- Create proved subtrees ---
         let spaces_proof = chain
@@ -680,10 +680,10 @@ impl TestHandleTree {
             .nums_tree
             .prove(&nums_keys, ProofType::Standard)
             .expect("prove nums");
-        let handles_proof = tcb
-            .handle_tree
-            .prove(&handle_keys, ProofType::Standard)
-            .expect("prove handles exclusion");
+        let keynames_proof = tcb
+            .keyname_tree
+            .prove(&keyname_keys, ProofType::Standard)
+            .expect("prove keynames exclusion");
 
         Message {
             chain: msg::ChainProof {
@@ -695,10 +695,10 @@ impl TestHandleTree {
                 subject: self.space.clone(),
                 receipt: tcb.receipt.clone(),
                 epochs: vec![msg::Epoch {
-                    tree: HandleSubtree(handles_proof),
-                    handles: vec![msg::Handle {
-                        name: staged.handle.name.clone(),
-                        genesis_spk: staged.handle.genesis_spk.clone(),
+                    tree: KeynameSubtree(keynames_proof),
+                    keynames: vec![msg::Keyname {
+                        name: staged.keyname.name.clone(),
+                        genesis_spk: staged.keyname.genesis_spk.clone(),
                         records: None,
                         signature: Some(staged.signature),
                     }],
@@ -723,7 +723,7 @@ pub struct TestDelegatedSpace {
 struct Fixture {
     finalized_chain: TestChain,
     latest_chain: TestChain,
-    handles: TestHandleTree,
+    keynames: TestKeynameTree,
     finalized_anchor: RootAnchor,
     latest_anchor: RootAnchor,
 }
@@ -733,27 +733,27 @@ impl Fixture {
         let mut chain = TestChain::new();
         let ds = chain.add_space_with_delegation("@bitcoin");
 
-        let mut handles = TestHandleTree::new(&ds);
-        handles.add_handle("alice");
-        handles.add_handle("bob");
-        handles.commit(&mut chain);
+        let mut keynames = TestKeynameTree::new(&ds);
+        keynames.add_keyname("alice");
+        keynames.add_keyname("bob");
+        keynames.commit(&mut chain);
 
         chain.increase_time(COMMITMENT_FINALITY_INTERVAL + 1);
         let finalized_anchor = chain.current_root_anchor();
         let finalized_chain = chain.clone();
 
         chain.increase_time(1);
-        handles.add_handle("charlie");
-        handles.commit(&mut chain);
+        keynames.add_keyname("charlie");
+        keynames.commit(&mut chain);
         let latest_anchor = chain.current_root_anchor();
 
-        // add a staged handle for temporary cert testing
-        handles.add_handle("staged");
+        // add a staged keyname for temporary cert testing
+        keynames.add_keyname("staged");
 
         Fixture {
             finalized_chain,
             latest_chain: chain,
-            handles,
+            keynames,
             finalized_anchor,
             latest_anchor,
         }
@@ -765,27 +765,27 @@ impl Fixture {
     }
 
     /// Message proving commitment 0 (finalized) against the finalized anchor.
-    fn finalized_message(&self, handles: &[&str]) -> Message {
-        self.handles.build_message(
+    fn finalized_message(&self, keynames: &[&str]) -> Message {
+        self.keynames.build_message(
             &self.finalized_chain,
             0,
-            handles,
+            keynames,
             &self.finalized_anchor.block,
         )
     }
 
     /// Message proving commitment 1 (pending) against the latest anchor.
-    fn pending_message(&self, handles: &[&str]) -> Message {
-        self.handles
-            .build_message(&self.latest_chain, 1, handles, &self.latest_anchor.block)
+    fn pending_message(&self, keynames: &[&str]) -> Message {
+        self.keynames
+            .build_message(&self.latest_chain, 1, keynames, &self.latest_anchor.block)
     }
 
-    /// Temporary certificate message for a staged handle (not yet committed).
-    fn temporary_message(&self, handle_name: &str) -> Message {
-        self.handles.build_temporary_message(
+    /// Temporary certificate message for a staged keyname (not yet committed).
+    fn temporary_message(&self, keyname_name: &str) -> Message {
+        self.keynames.build_temporary_message(
             &self.latest_chain,
             1,
-            handle_name,
+            keyname_name,
             &self.latest_anchor.block,
         )
     }
@@ -803,12 +803,12 @@ fn verify_root_finalized() {
 
     assert_eq!(result.zones.len(), 1);
     let zone = &result.zones[0];
-    assert_eq!(zone.handle, sname("@bitcoin"));
+    assert_eq!(zone.keyname, sname("@bitcoin"));
     assert!(matches!(zone.sovereignty, SovereigntyState::Sovereign));
     let ProvableOption::Exists { value: c } = &zone.commitment else {
         panic!("expected commitment Exists");
     };
-    assert_eq!(c.onchain.state_root, f.handles.commitments[0].root);
+    assert_eq!(c.onchain.state_root, f.keynames.commitments[0].root);
     assert!(c.receipt_hash.is_none()); // First commitment, no receipt needed
     assert!(matches!(zone.delegate, ProvableOption::Exists { .. }));
 }
@@ -828,7 +828,7 @@ fn invalid_owner_records_are_omitted_not_fatal() {
     // stale/rotated-key signature produces.
     let canonical = sname("@bitcoin");
     let unsigned = msg::UnsignedRecordSet {
-        handle: canonical.clone(),
+        keyname: canonical.clone(),
         canonical: canonical.clone(),
         flags: sip7::SIG_PRIMARY_ZONE,
         records: sip7::RecordSet::new(sip7::Record::seq(1).pack().expect("pack seq")),
@@ -846,7 +846,7 @@ fn invalid_owner_records_are_omitted_not_fatal() {
 
     // ... but the invalid records are dropped from the zone.
     let zone = &result.zones[0];
-    assert_eq!(zone.handle, sname("@bitcoin"));
+    assert_eq!(zone.keyname, sname("@bitcoin"));
     assert!(
         zone.records.is_empty(),
         "records with an invalid signature must be omitted from the verified zone"
@@ -872,7 +872,7 @@ fn verify_leaf_finalized() {
     let alice = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("alice@bitcoin"))
+        .find(|z| z.keyname == sname("alice@bitcoin"))
         .expect("alice");
     assert!(matches!(alice.sovereignty, SovereigntyState::Sovereign));
 
@@ -886,7 +886,7 @@ fn verify_leaf_finalized() {
     let bob = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("bob@bitcoin"))
+        .find(|z| z.keyname == sname("bob@bitcoin"))
         .expect("bob");
     assert!(matches!(bob.sovereignty, SovereigntyState::Sovereign));
 }
@@ -907,7 +907,7 @@ fn verify_root_pending() {
     let ProvableOption::Exists { value: c } = &zone.commitment else {
         panic!("expected commitment Exists");
     };
-    assert_eq!(c.onchain.state_root, f.handles.commitments[1].root);
+    assert_eq!(c.onchain.state_root, f.keynames.commitments[1].root);
     assert!(c.receipt_hash.is_some()); // Non-first commitment, receipt verified
 }
 
@@ -927,7 +927,7 @@ fn verify_leaf_pending() {
     let charlie = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("charlie@bitcoin"))
+        .find(|z| z.keyname == sname("charlie@bitcoin"))
         .expect("charlie");
     assert!(matches!(charlie.sovereignty, SovereigntyState::Pending));
 }
@@ -949,9 +949,9 @@ fn verify_leaf_across_anchors() {
     let alice = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("alice@bitcoin"))
+        .find(|z| z.keyname == sname("alice@bitcoin"))
         .expect("alice");
-    assert_eq!(alice.handle, sname("alice@bitcoin"));
+    assert_eq!(alice.keyname, sname("alice@bitcoin"));
 }
 
 #[test]
@@ -971,9 +971,9 @@ fn verify_leaf_temporary() {
     let staged = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("staged@bitcoin"))
+        .find(|z| z.keyname == sname("staged@bitcoin"))
         .expect("staged");
-    assert_eq!(staged.handle, sname("staged@bitcoin"));
+    assert_eq!(staged.keyname, sname("staged@bitcoin"));
     assert!(matches!(staged.sovereignty, SovereigntyState::Dependent));
 }
 
@@ -997,8 +997,8 @@ fn verify_with_request_filter() {
     // Returns alice plus the parent zone (needed to cache the verified
     // receipt), but not bob.
     assert_eq!(result.zones.len(), 2);
-    assert_eq!(result.zones[0].handle, sname("@bitcoin"));
-    assert_eq!(result.zones[1].handle, sname("alice@bitcoin"));
+    assert_eq!(result.zones[0].keyname, sname("@bitcoin"));
+    assert_eq!(result.zones[1].keyname, sname("alice@bitcoin"));
 }
 
 #[test]
@@ -1027,9 +1027,9 @@ fn verify_with_cached_parent_zone() {
     let alice = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("alice@bitcoin"))
+        .find(|z| z.keyname == sname("alice@bitcoin"))
         .expect("alice");
-    assert_eq!(alice.handle, sname("alice@bitcoin"));
+    assert_eq!(alice.keyname, sname("alice@bitcoin"));
 }
 
 #[test]
@@ -1042,7 +1042,7 @@ fn verify_uses_better_cached_zone() {
         anchor: 0, // Lower than actual anchor
         sovereignty: SovereigntyState::Dependent,
         canonical: sname("alice@bitcoin"),
-        handle: sname("alice@bitcoin"),
+        keyname: sname("alice@bitcoin"),
         alias: None,
         script_pubkey: ScriptBuf::new(),
         fallback_records: sip7::RecordSet::default(),
@@ -1066,7 +1066,7 @@ fn verify_uses_better_cached_zone() {
     let alice = result
         .zones
         .iter()
-        .find(|z| z.handle == sname("alice@bitcoin"))
+        .find(|z| z.keyname == sname("alice@bitcoin"))
         .expect("alice");
     assert!(alice.anchor > 0);
     assert!(matches!(alice.sovereignty, SovereigntyState::Sovereign));
@@ -1147,7 +1147,7 @@ fn equal_commitment_heights_fall_through_to_freshness() {
         anchor,
         sovereignty: SovereigntyState::Sovereign,
         canonical: sname("alice@bitcoin"),
-        handle: sname("alice@bitcoin"),
+        keyname: sname("alice@bitcoin"),
         alias: None,
         script_pubkey: ScriptBuf::new(),
         fallback_records: sip7::RecordSet::default(),
@@ -1184,7 +1184,7 @@ fn fresher_records_beat_higher_anchor() {
         anchor,
         sovereignty: SovereigntyState::Sovereign,
         canonical: sname("alice@bitcoin"),
-        handle: sname("alice@bitcoin"),
+        keyname: sname("alice@bitcoin"),
         alias: None,
         script_pubkey: ScriptBuf::new(),
         fallback_records: sip7::RecordSet::default(),
@@ -1225,7 +1225,7 @@ fn temporary_cert_rejected_when_name_taken_by_other_key() {
         anchor: 0,
         sovereignty: SovereigntyState::Dependent,
         canonical: subject.clone(),
-        handle: subject,
+        keyname: subject,
         alias: None,
         script_pubkey: attacker_spk.clone(),
         fallback_records: sip7::RecordSet::default(),
@@ -1235,11 +1235,11 @@ fn temporary_cert_rejected_when_name_taken_by_other_key() {
         num_id: Some(NumId::from_spk::<KeyHash>(attacker_spk.clone())),
         anchor_hash: [0u8; 32],
     };
-    let signature = sign_zone(&zone, &f.handles.ds.ptr.keypair);
-    f.handles.staged.insert(
+    let signature = sign_zone(&zone, &f.keynames.ds.ptr.keypair);
+    f.keynames.staged.insert(
         label("charlie"),
-        StagedHandle {
-            handle: TestHandle {
+        StagedKeyname {
+            keyname: TestKeyname {
                 name: label("charlie"),
                 genesis_spk: attacker_spk,
                 keypair: attacker_keypair,
@@ -1257,8 +1257,8 @@ fn temporary_cert_rejected_when_name_taken_by_other_key() {
         Err(e) => e,
     };
     assert!(
-        matches!(err, libveritas::MessageError::HandleAlreadyExists { .. }),
-        "expected HandleAlreadyExists, got: {err}"
+        matches!(err, libveritas::MessageError::KeynameAlreadyExists { .. }),
+        "expected KeynameAlreadyExists, got: {err}"
     );
 }
 

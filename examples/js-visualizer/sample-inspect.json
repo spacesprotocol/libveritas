@@ -8,7 +8,7 @@
   },
   "zones": [
     {
-      "handle": "@test10000",
+      "keyname": "@test10000",
       "kind": "space",
       "sovereignty": "sovereign",
       "receipt": {
@@ -237,7 +237,7 @@
           "root": "a7662ec0ddf9185bf5c64e9165ce9c1e7dab182b356458389a2b96e39a84adca",
           "key": "2a9c70c0de955dac4e825d1ec6b63d5db25fc494e1650b4e158a60adc7c44fca",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 3593,
             "state_root": "1abad607907e44010791165a65da9766e8546f4374a123ec8fc6b43b1219ed71",
@@ -341,8 +341,8 @@
       ]
     },
     {
-      "handle": "sunny@test10000",
-      "kind": "handle",
+      "keyname": "sunny@test10000",
+      "kind": "keyname",
       "parent": "@test10000",
       "sovereignty": "sovereign",
       "paths": [
@@ -486,7 +486,7 @@
           "root": "a7662ec0ddf9185bf5c64e9165ce9c1e7dab182b356458389a2b96e39a84adca",
           "key": "2a9c70c0de955dac4e825d1ec6b63d5db25fc494e1650b4e158a60adc7c44fca",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 3593,
             "state_root": "1abad607907e44010791165a65da9766e8546f4374a123ec8fc6b43b1219ed71",
@@ -588,15 +588,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "1abad607907e44010791165a65da9766e8546f4374a123ec8fc6b43b1219ed71",
           "key": "4e8ab5e367518321a5755c0a469995102be5a230cc6061c9dc1fc5f5eb1fcee1",
           "resolution": "included",
           "leaf": {
             "key": "4e8ab5e367518321a5755c0a469995102be5a230cc6061c9dc1fc5f5eb1fcee1",
             "value_hash": "0d3a27b80c51d12a6865b4dee6f25ca38d3f7f5e5adcb58320d9167731902eef",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [

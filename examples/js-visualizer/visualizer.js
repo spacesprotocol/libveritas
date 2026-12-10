@@ -1,14 +1,14 @@
 // libveritas InspectReport visualizer — DNSViz-style trust graph
 //
 // Enter a zone (e.g. "alice@bitcoin") and see how trust flows from the Bitcoin
-// anchor down to that handle, drawn as a vertical node-link graph grouped into
+// anchor down to that keyname, drawn as a vertical node-link graph grouped into
 // zone boxes — the same shape DNSViz uses for a DNSSEC authentication chain.
 //
 //   Bitcoin anchor  (spaces_root, nums_root)
 //        │ commits
 //   @bitcoin space  (SpaceOut · commitment · ZK receipt · delegate)
-//        │ commits handles tree
-//   alice@bitcoin   (HandleOut · key rotation)
+//        │ commits keynames tree
+//   alice@bitcoin   (KeynameOut · key rotation)
 //
 // The thick teal spine is the chain of trust; thin edges are supporting
 // proofs. A genesis epoch is marked "no ZK". Click any node for its merkle
@@ -82,7 +82,7 @@ function icon(name) {
 const TREE = {
   spaces_root: { label: 'spaces', swatch: 'lvi-swatch-spaces' },
   nums_root: { label: 'nums', swatch: 'lvi-swatch-nums' },
-  handles_root: { label: 'handles', swatch: 'lvi-swatch-handles' },
+  keynames_root: { label: 'keynames', swatch: 'lvi-swatch-keynames' },
 };
 const PURPOSE = {
   space_utxo: 'Space ownership',
@@ -91,18 +91,18 @@ const PURPOSE = {
   commitment: 'Epoch commitment',
   delegate_lookup: 'Delegate lookup',
   key_rotation: 'Key rotation',
-  handle_inclusion: 'Handle inclusion',
-  handle_exclusion: 'Handle exclusion',
+  keyname_inclusion: 'Keyname inclusion',
+  keyname_exclusion: 'Keyname exclusion',
 };
 const PURPOSE_HINT = {
   space_utxo: 'who controls this space on-chain',
   numeric_utxo: 'who controls this numeric on-chain',
-  commitment_tip: 'the latest committed handles-tree root',
-  commitment: 'dates this epoch and anchors its handles tree',
+  commitment_tip: 'the latest committed keynames-tree root',
+  commitment: 'dates this epoch and anchors its keynames tree',
   delegate_lookup: 'whether a delegate may sign for this space',
-  key_rotation: 'the handle’s current key (may differ from genesis)',
-  handle_inclusion: 'the handle is committed in the operator tree',
-  handle_exclusion: 'the handle is provably absent (temporary cert)',
+  key_rotation: 'the keyname’s current key (may differ from genesis)',
+  keyname_inclusion: 'the keyname is committed in the operator tree',
+  keyname_exclusion: 'the keyname is provably absent (temporary cert)',
 };
 const VERDICT = {
   included: { label: 'included', cls: 'included', ico: 'check' },
@@ -115,18 +115,18 @@ const SOV = {
   dependent: { label: 'dependent', cls: 'dependent' },
 };
 
-function renderHandle(name, cls = 'lvi-handle') {
+function renderKeyname(name, cls = 'lvi-keyname') {
   const wrap = el('span', { class: cls });
   if (name.startsWith('@')) {
-    wrap.appendChild(el('span', { class: 'lvi-handle-at' }, '@'));
-    wrap.appendChild(el('span', { class: 'lvi-handle-space' }, name.slice(1)));
+    wrap.appendChild(el('span', { class: 'lvi-keyname-at' }, '@'));
+    wrap.appendChild(el('span', { class: 'lvi-keyname-space' }, name.slice(1)));
   } else if (name.startsWith('#')) {
-    wrap.appendChild(el('span', { class: 'lvi-handle-space' }, name));
+    wrap.appendChild(el('span', { class: 'lvi-keyname-space' }, name));
   } else if (name.includes('@')) {
     const [p, x] = name.split('@');
     wrap.appendChild(el('span', {}, p));
-    wrap.appendChild(el('span', { class: 'lvi-handle-at' }, '@'));
-    wrap.appendChild(el('span', { class: 'lvi-handle-suffix' }, x));
+    wrap.appendChild(el('span', { class: 'lvi-keyname-at' }, '@'));
+    wrap.appendChild(el('span', { class: 'lvi-keyname-suffix' }, x));
   } else wrap.appendChild(document.createTextNode(name));
   return wrap;
 }
@@ -149,12 +149,12 @@ function graphSpec(zone, parentZone, anchor) {
   const byPurpose = {};
   for (const p of zone.paths) byPurpose[p.purpose] = p;
 
-  const isHandle = !!zone.parent;
-  // A temporary handle is proven ABSENT from the epoch and authorized by the
+  const isKeyname = !!zone.parent;
+  // A temporary keyname is proven ABSENT from the epoch and authorized by the
   // delegate's signature (it is never committed).
-  const handleP = byPurpose.handle_inclusion || byPurpose.handle_exclusion;
-  const excluded = !!handleP && handleP.resolution !== 'included';
-  // A final handle whose epoch is not yet finalized is "pending" — its chain
+  const keynameP = byPurpose.keyname_inclusion || byPurpose.keyname_exclusion;
+  const excluded = !!keynameP && keynameP.resolution !== 'included';
+  // A final keyname whose epoch is not yet finalized is "pending" — its chain
   // of trust is tentative, drawn with dashed spine edges.
   const pending = zone.sovereignty === 'pending';
   const receipt = parentZone ? parentZone.receipt : zone.receipt;
@@ -170,7 +170,7 @@ function graphSpec(zone, parentZone, anchor) {
   const yAnchor = 46;
   const ySpace = 224;
   const yZk = 344;
-  const yHandle = isHandle ? 520 : ySpace;
+  const yKeyname = isKeyname ? 520 : ySpace;
 
   // ── anchor box ──
   const spacesRoot = add({
@@ -207,13 +207,13 @@ function graphSpec(zone, parentZone, anchor) {
 
   // delegate (space-level)
   const delPath = byPurpose.delegate_lookup;
-  let signerId = 'space_out'; // owner signs temporary handles unless a delegate exists
+  let signerId = 'space_out'; // owner signs temporary keynames unless a delegate exists
   if (delPath && delPath.resolution === 'included') {
     add({
       id: 'delegate', col: 'right', y: ySpace, box: 'space',
       label: 'delegate',
-      // The delegate only authorizes temporary handles — never committed ones.
-      value: excluded ? 'signs this handle' : 'signs temp handles',
+      // The delegate only authorizes temporary keynames — never committed ones.
+      value: excluded ? 'signs this keyname' : 'signs temp keynames',
       kind: 'delegate', path: delPath,
     });
     if (numsRoot) edges.push({ from: 'nums_root', to: 'delegate', kind: 'thin' });
@@ -222,7 +222,7 @@ function graphSpec(zone, parentZone, anchor) {
 
   // ZK receipt / genesis marker (proves the commitment transition)
   if (commitNode) {
-    // Placed in the left column so it never sits on the commitment→handle
+    // Placed in the left column so it never sits on the commitment→keyname
     // spine (which must stay clear for the exclusion badge).
     if (genesis) {
       add({
@@ -242,34 +242,34 @@ function graphSpec(zone, parentZone, anchor) {
     }
   }
 
-  // ── handle box ──
-  if (isHandle) {
+  // ── keyname box ──
+  if (isKeyname) {
     add({
-      id: 'handle_out', col: 'mid', y: yHandle, box: 'handle',
-      label: excluded ? 'handle absent' : 'HandleOut',
-      value: zone.handle.split('@')[0],
-      kind: 'handle', path: handleP, sov: zone.sovereignty, excluded,
+      id: 'keyname_out', col: 'mid', y: yKeyname, box: 'keyname',
+      label: excluded ? 'keyname absent' : 'KeynameOut',
+      value: zone.keyname.split('@')[0],
+      kind: 'keyname', path: keynameP, sov: zone.sovereignty, excluded,
     });
 
     if (excluded) {
-      // Temporary handle: proven ABSENT from the latest epoch, and authorized
+      // Temporary keyname: proven ABSENT from the latest epoch, and authorized
       // by the delegate's (or owner's) signature — draw both relationships.
       if (commitNode)
-        edges.push({ from: 'commitment', to: 'handle_out', kind: 'excluded', label: 'excluded from' });
-      edges.push({ from: signerId, to: 'handle_out', kind: 'sign', label: 'signs' });
+        edges.push({ from: 'commitment', to: 'keyname_out', kind: 'excluded', label: 'excluded from' });
+      edges.push({ from: signerId, to: 'keyname_out', kind: 'sign', label: 'signs' });
     } else {
-      // Committed handle: flows through the epoch's handles tree. Dashed when
+      // Committed keyname: flows through the epoch's keynames tree. Dashed when
       // the epoch is not yet finalized (pending).
       if (commitNode)
-        edges.push({ from: 'commitment', to: 'handle_out', kind: pending ? 'pending' : 'thick', label: 'handles root' });
+        edges.push({ from: 'commitment', to: 'keyname_out', kind: pending ? 'pending' : 'thick', label: 'keynames root' });
 
       const krPath = byPurpose.key_rotation;
       if (krPath) {
         add({
-          id: 'key_rotation', col: 'right', y: yHandle, box: 'handle',
+          id: 'key_rotation', col: 'right', y: yKeyname, box: 'keyname',
           label: 'key rotation', value: 'current key', kind: 'utxo', path: krPath,
         });
-        edges.push({ from: 'handle_out', to: 'key_rotation', kind: 'thin', label: 'current key' });
+        edges.push({ from: 'keyname_out', to: 'key_rotation', kind: 'thin', label: 'current key' });
       }
     }
   }
@@ -277,11 +277,11 @@ function graphSpec(zone, parentZone, anchor) {
   // boxes (grouping rectangles)
   const boxes = [
     { id: 'anchor', label: `Bitcoin anchor · block #${Number(anchor.block_height).toLocaleString()}`, tone: 'anchor' },
-    { id: 'space', label: `${parentZone ? parentZone.handle : zone.handle}  ·  space`, tone: 'space' },
+    { id: 'space', label: `${parentZone ? parentZone.keyname : zone.keyname}  ·  space`, tone: 'space' },
   ];
-  if (isHandle) boxes.push({ id: 'handle', label: `${zone.handle}  ·  handle`, tone: 'handle' });
+  if (isKeyname) boxes.push({ id: 'keyname', label: `${zone.keyname}  ·  keyname`, tone: 'keyname' });
 
-  return { nodes, edges, boxes, isHandle };
+  return { nodes, edges, boxes, isKeyname };
 }
 
 function nodeXY(node) {
@@ -387,7 +387,7 @@ function renderGraphSVG(zone, parentZone, anchor, onSelect, selectedNodeId) {
     };
 
     if (e.kind === 'excluded') {
-      // Exclusion badge on the epoch→handle arrow; label to its left.
+      // Exclusion badge on the epoch→keyname arrow; label to its left.
       labelG.appendChild(s('circle', { class: 'lvi-excl-bg', cx: midX, cy: midY, r: 12 }));
       labelG.appendChild(
         s('text', { class: 'lvi-excl-mark', x: midX, y: midY + 1, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, '∅'),
@@ -410,7 +410,7 @@ function renderGraphSVG(zone, parentZone, anchor, onSelect, selectedNodeId) {
       onclick: n.path ? () => onSelect(n.id) : null,
     });
     g.appendChild(s('rect', { class: 'lvi-gnode-rect', width: NODE_W, height: NODE_H, rx: 9 }));
-    // sovereignty stripe for handle node
+    // sovereignty stripe for keyname node
     if (n.sov) {
       g.appendChild(s('circle', { class: `lvi-gnode-dot lvi-sov-fill-${n.sov}`, cx: 15, cy: NODE_H / 2, r: 4 }));
     }
@@ -673,24 +673,24 @@ export function renderInspectReport(container, report, opts = {}) {
   }
 
   const spaceZones = zones.filter((z) => !z.parent);
-  const parentOf = (z) => (z.parent ? zones.find((p) => p.handle === z.parent) : null);
+  const parentOf = (z) => (z.parent ? zones.find((p) => p.keyname === z.parent) : null);
 
-  // default: first handle if any, else the space
-  const firstHandle = zones.find((z) => z.parent);
-  const state = { zone: opts.focus || (firstHandle ? firstHandle.handle : zones[0].handle), node: null };
+  // default: first keyname if any, else the space
+  const firstKeyname = zones.find((z) => z.parent);
+  const state = { zone: opts.focus || (firstKeyname ? firstKeyname.keyname : zones[0].keyname), node: null };
 
   // ── zone picker (enter a zone) ──
   const nav = el('nav', { class: 'lvi-nav' });
   for (const sp of spaceZones) {
     const group = el('div', { class: 'lvi-nav-group' });
     group.appendChild(
-      el('button', { class: 'lvi-nav-space', type: 'button', 'data-zone': sp.handle, onclick: () => select(sp.handle) },
-        sovDot(sp.sovereignty), renderHandle(sp.handle, 'lvi-nav-name')),
+      el('button', { class: 'lvi-nav-space', type: 'button', 'data-zone': sp.keyname, onclick: () => select(sp.keyname) },
+        sovDot(sp.sovereignty), renderKeyname(sp.keyname, 'lvi-nav-name')),
     );
-    for (const h of zones.filter((z) => z.parent === sp.handle)) {
+    for (const h of zones.filter((z) => z.parent === sp.keyname)) {
       group.appendChild(
-        el('button', { class: 'lvi-nav-handle', type: 'button', 'data-zone': h.handle, onclick: () => select(h.handle) },
-          sovDot(h.sovereignty), renderHandle(h.handle, 'lvi-nav-name')),
+        el('button', { class: 'lvi-nav-keyname', type: 'button', 'data-zone': h.keyname, onclick: () => select(h.keyname) },
+          sovDot(h.sovereignty), renderKeyname(h.keyname, 'lvi-nav-name')),
       );
     }
     nav.appendChild(group);
@@ -700,7 +700,7 @@ export function renderInspectReport(container, report, opts = {}) {
   const detailHost = el('div', { class: 'lvi-detail-host' });
 
   function renderDetail() {
-    const zone = zones.find((z) => z.handle === state.zone);
+    const zone = zones.find((z) => z.keyname === state.zone);
     const parentZone = zone ? parentOf(zone) : null;
     const { spec } = renderGraphSVG(zone, parentZone, report.anchor, () => {}, null);
     const node = spec.nodes.find((n) => n.id === state.node);
@@ -725,7 +725,7 @@ export function renderInspectReport(container, report, opts = {}) {
   }
 
   function renderGraph() {
-    const zone = zones.find((z) => z.handle === state.zone);
+    const zone = zones.find((z) => z.keyname === state.zone);
     const parentZone = zone ? parentOf(zone) : null;
     graphHost.innerHTML = '';
 
@@ -733,7 +733,7 @@ export function renderInspectReport(container, report, opts = {}) {
     const s2 = SOV[zone.sovereignty];
     graphHost.appendChild(
       el('div', { class: 'lvi-graph-head' },
-        renderHandle(zone.handle),
+        renderKeyname(zone.keyname),
         el('span', { class: 'lvi-kind-chip' }, zone.kind),
         s2 ? el('span', { class: `lvi-sov-badge lvi-badge-${s2.cls}` }, sovDot(zone.sovereignty), s2.label) : null,
         zone.receipt ? el('span', { class: 'lvi-meta-chip' }, 'receipt', el('b', {}, zone.receipt.kind)) : null,
@@ -751,8 +751,8 @@ export function renderInspectReport(container, report, opts = {}) {
       b.classList.toggle('active', b.getAttribute('data-zone') === state.zone);
   }
 
-  function select(handle) {
-    state.zone = handle;
+  function select(keyname) {
+    state.zone = keyname;
     state.node = null;
     renderGraph();
     renderDetail();

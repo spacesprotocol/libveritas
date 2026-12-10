@@ -8,7 +8,7 @@
   },
   "zones": [
     {
-      "handle": "@kitchensink",
+      "keyname": "@kitchensink",
       "kind": "space",
       "sovereignty": "sovereign",
       "receipt": {
@@ -113,7 +113,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "91c6298d2b8573bf747a5c5e053ebdf703d60dfd4cf2d05066048fcf2c6b7ddc",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 290,
             "state_root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
@@ -147,8 +147,8 @@
       ]
     },
     {
-      "handle": "bob@kitchensink",
-      "kind": "handle",
+      "keyname": "bob@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "sovereign",
       "records": {
@@ -156,7 +156,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "bob@kitchensink",
-          "handle": "bob@kitchensink"
+          "keyname": "bob@kitchensink"
         }
       },
       "paths": [
@@ -225,7 +225,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "7ad07b7be7be06a8beab7fac263eaa7b9368a1b9af4c99460b4e0b281818a592",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 0,
             "state_root": "26b62c21283f8e9bd50ee74cf3b6b9a5e1af62334b6bbe2b5c420a50525b40db",
@@ -263,15 +263,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "26b62c21283f8e9bd50ee74cf3b6b9a5e1af62334b6bbe2b5c420a50525b40db",
           "key": "0fb78075c9f16b7770436b0ca4b18bbd4023d0cc531accac024f5ca95483f4d9",
           "resolution": "included",
           "leaf": {
             "key": "0fb78075c9f16b7770436b0ca4b18bbd4023d0cc531accac024f5ca95483f4d9",
             "value_hash": "c84a0f255cb3e90377da776600acfe1f9bbe1c6987309eb399e13f40bfd6712e",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [
@@ -324,8 +324,8 @@
       ]
     },
     {
-      "handle": "alice@kitchensink",
-      "kind": "handle",
+      "keyname": "alice@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "sovereign",
       "records": {
@@ -333,7 +333,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "alice@kitchensink",
-          "handle": "alice@kitchensink"
+          "keyname": "alice@kitchensink"
         }
       },
       "paths": [
@@ -402,7 +402,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "7ad07b7be7be06a8beab7fac263eaa7b9368a1b9af4c99460b4e0b281818a592",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 0,
             "state_root": "26b62c21283f8e9bd50ee74cf3b6b9a5e1af62334b6bbe2b5c420a50525b40db",
@@ -440,15 +440,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "26b62c21283f8e9bd50ee74cf3b6b9a5e1af62334b6bbe2b5c420a50525b40db",
           "key": "0b8922c1e1391f94e444dfbf07a36c7f4e62806135467ccb6ef4af6bb74f7218",
           "resolution": "included",
           "leaf": {
             "key": "0b8922c1e1391f94e444dfbf07a36c7f4e62806135467ccb6ef4af6bb74f7218",
             "value_hash": "8b5d844212c2372ffd5885b0bc31d5c1842ba19db1250b4c77eea6b546ad684c",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [
@@ -501,8 +501,8 @@
       ]
     },
     {
-      "handle": "dave@kitchensink",
-      "kind": "handle",
+      "keyname": "dave@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "sovereign",
       "records": {
@@ -510,7 +510,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "dave@kitchensink",
-          "handle": "dave@kitchensink"
+          "keyname": "dave@kitchensink"
         }
       },
       "paths": [
@@ -579,7 +579,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "35230ecaf5e4bbd0b45713507840caee6880304200691aedc02dc693cb38752e",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 145,
             "state_root": "66b70febe9789b71a9e1d89b409869eb175c7160b7ad2b8a38385fb2a64bd2e6",
@@ -618,15 +618,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "66b70febe9789b71a9e1d89b409869eb175c7160b7ad2b8a38385fb2a64bd2e6",
           "key": "825ade35a0b86f460e7191cd3ecf7b3b482718ec4b019491b08044c522bf2aa8",
           "resolution": "included",
           "leaf": {
             "key": "825ade35a0b86f460e7191cd3ecf7b3b482718ec4b019491b08044c522bf2aa8",
             "value_hash": "42af4105445d371fb35877cab359810eb0d5e714c7a1019e6e267b3f1097b43e",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [
@@ -686,8 +686,8 @@
       ]
     },
     {
-      "handle": "charlie@kitchensink",
-      "kind": "handle",
+      "keyname": "charlie@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "sovereign",
       "records": {
@@ -695,7 +695,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "charlie@kitchensink",
-          "handle": "charlie@kitchensink"
+          "keyname": "charlie@kitchensink"
         }
       },
       "paths": [
@@ -764,7 +764,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "35230ecaf5e4bbd0b45713507840caee6880304200691aedc02dc693cb38752e",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 145,
             "state_root": "66b70febe9789b71a9e1d89b409869eb175c7160b7ad2b8a38385fb2a64bd2e6",
@@ -803,15 +803,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "66b70febe9789b71a9e1d89b409869eb175c7160b7ad2b8a38385fb2a64bd2e6",
           "key": "e0aac3a0ae1be2f1aee6840f29b09d23b7b6ca3d16f7e48c397130346a41a5ff",
           "resolution": "included",
           "leaf": {
             "key": "e0aac3a0ae1be2f1aee6840f29b09d23b7b6ca3d16f7e48c397130346a41a5ff",
             "value_hash": "28b500cedba0b9166df7e5a7b29035bdf1d036ef30a71cd5d275f29d11afb949",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [
@@ -871,8 +871,8 @@
       ]
     },
     {
-      "handle": "eve@kitchensink",
-      "kind": "handle",
+      "keyname": "eve@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "pending",
       "records": {
@@ -880,7 +880,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "eve@kitchensink",
-          "handle": "eve@kitchensink"
+          "keyname": "eve@kitchensink"
         }
       },
       "paths": [
@@ -949,7 +949,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "91c6298d2b8573bf747a5c5e053ebdf703d60dfd4cf2d05066048fcf2c6b7ddc",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 290,
             "state_root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
@@ -981,15 +981,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
           "key": "7d6adfe0a2f33b34d63cce42358a1e5db014a06e45356a30aa8f4faa9a0f7145",
           "resolution": "included",
           "leaf": {
             "key": "7d6adfe0a2f33b34d63cce42358a1e5db014a06e45356a30aa8f4faa9a0f7145",
             "value_hash": "46cd8f2278341cfa0c2d4cb930dd70b9754030c7142104f8ad71a7e62969d8de",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [
@@ -1049,8 +1049,8 @@
       ]
     },
     {
-      "handle": "frank@kitchensink",
-      "kind": "handle",
+      "keyname": "frank@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "pending",
       "records": {
@@ -1058,7 +1058,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "frank@kitchensink",
-          "handle": "frank@kitchensink"
+          "keyname": "frank@kitchensink"
         }
       },
       "paths": [
@@ -1127,7 +1127,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "91c6298d2b8573bf747a5c5e053ebdf703d60dfd4cf2d05066048fcf2c6b7ddc",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 290,
             "state_root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
@@ -1159,15 +1159,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_inclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_inclusion",
           "root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
           "key": "960a215e80aef42b2e54fb3417fedb783e748288791ca334834799ce47a10e52",
           "resolution": "included",
           "leaf": {
             "key": "960a215e80aef42b2e54fb3417fedb783e748288791ca334834799ce47a10e52",
             "value_hash": "607ce84233cea0c272d5aa145c257bba3418227168dd39d91d8bb68ea87f71d4",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": true
           },
           "steps": [
@@ -1234,8 +1234,8 @@
       ]
     },
     {
-      "handle": "grace@kitchensink",
-      "kind": "handle",
+      "keyname": "grace@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "dependent",
       "records": {
@@ -1243,7 +1243,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "grace@kitchensink",
-          "handle": "grace@kitchensink"
+          "keyname": "grace@kitchensink"
         }
       },
       "paths": [
@@ -1312,7 +1312,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "91c6298d2b8573bf747a5c5e053ebdf703d60dfd4cf2d05066048fcf2c6b7ddc",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 290,
             "state_root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
@@ -1344,15 +1344,15 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_exclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_exclusion",
           "root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
           "key": "9c465abe97af2905e52b5194eb0fff6fc0c1cef5ba2de7273dfd55e9f0f6bbf4",
           "resolution": "provably_excluded",
           "leaf": {
             "key": "960a215e80aef42b2e54fb3417fedb783e748288791ca334834799ce47a10e52",
             "value_hash": "607ce84233cea0c272d5aa145c257bba3418227168dd39d91d8bb68ea87f71d4",
-            "value_kind": "HandleOut",
+            "value_kind": "KeynameOut",
             "matched": false
           },
           "steps": [
@@ -1382,8 +1382,8 @@
       ]
     },
     {
-      "handle": "heidi@kitchensink",
-      "kind": "handle",
+      "keyname": "heidi@kitchensink",
+      "kind": "keyname",
       "parent": "@kitchensink",
       "sovereignty": "dependent",
       "records": {
@@ -1391,7 +1391,7 @@
           "seq": 0,
           "flags": 1,
           "canonical": "heidi@kitchensink",
-          "handle": "heidi@kitchensink"
+          "keyname": "heidi@kitchensink"
         }
       },
       "paths": [
@@ -1460,7 +1460,7 @@
           "root": "e790839640a2728667d1faab4afcf6cd8e43cd191ba94ce86a53790f681e4a66",
           "key": "91c6298d2b8573bf747a5c5e053ebdf703d60dfd4cf2d05066048fcf2c6b7ddc",
           "resolution": "included",
-          "provides_root": "handles_root",
+          "provides_root": "keynames_root",
           "commitment": {
             "block_height": 290,
             "state_root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
@@ -1492,8 +1492,8 @@
           ]
         },
         {
-          "tree": "handles_root",
-          "purpose": "handle_exclusion",
+          "tree": "keynames_root",
+          "purpose": "keyname_exclusion",
           "root": "2c95c7fc3e39bb86925339b420ae642af460d1a0615893610f2309f0c6c1b79e",
           "key": "ace7fadff468697f1b62a8c1eaed2acfe3121fe5d2765c9990c487b3c40a7645",
           "resolution": "provably_excluded",
