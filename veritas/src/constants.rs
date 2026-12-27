@@ -6,11 +6,24 @@
 //   ./update-elfs.sh
 
 #[rustfmt::skip]
-pub const FOLD_ID: [u32; 8] = [1625847226, 850230740, 496504626, 3639083801, 2684129074, 2250774282, 3408390548, 2223737758];
+pub const FOLD_ID: [u32; 8] = [3794185824, 3640466247, 1382683045, 1774047035, 1646254471, 2573294330, 2982924995, 1662879171];
 #[rustfmt::skip]
-pub const STEP_ID: [u32; 8] = [4183517563, 124613694, 2850288930, 1547396554, 892696396, 2291296768, 2705493164, 2273870659];
+pub const STEP_ID: [u32; 8] = [3521374157, 4260229209, 735286139, 3884135679, 3557281542, 2707095990, 4176875966, 1271657210];
 
 #[cfg(feature = "elf")]
 pub const FOLD_ELF: &[u8] = include_bytes!("../elfs/fold.bin");
 #[cfg(feature = "elf")]
 pub const STEP_ELF: &[u8] = include_bytes!("../elfs/step.bin");
+
+#[cfg(all(test, feature = "elf"))]
+mod tests {
+    use super::*;
+
+    // The baked ELFs must hash to the image IDs receipts are verified against.
+    #[test]
+    fn image_ids_match_elfs() {
+        let id = |elf| risc0_zkvm::compute_image_id(elf).unwrap();
+        assert_eq!(id(FOLD_ELF), FOLD_ID.into());
+        assert_eq!(id(STEP_ELF), STEP_ID.into());
+    }
+}

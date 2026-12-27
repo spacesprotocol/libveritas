@@ -25,7 +25,7 @@ jobs:
         run: cargo build -p libveritas
 
       - name: Run tests
-        run: cargo test -p libveritas
+        run: cargo test -p libveritas --all-features
 
       - name: Test libveritas_crossverify
         run: cargo test -p libveritas_crossverify --all-features
@@ -71,8 +71,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          rzup install --verbose --force cargo-risczero 3.0.5
-          rzup install --verbose --force r0vm 3.0.5
+          rzup install --verbose --force cargo-risczero 3.2.0
+          rzup install --verbose --force r0vm 3.2.0
           rzup install --verbose --force rust 1.91.1
           rzup install --verbose --force cpp
 
