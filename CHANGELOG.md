@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0](https://github.com/spacesprotocol/libveritas/compare/libveritas_testutil-v0.5.0...libveritas_testutil-v0.6.0) - 2026-12-27
+
+### Bug Fixes
+
+- *(deps)* [**breaking**] Bump risc0 to 3.2.0 and rebuild guest (GHSA-2hwm-f3w3-mqh4, GHSA-g6qg-9j8p-7j87)
+
+## [0.6.0](https://github.com/spacesprotocol/libveritas/compare/libveritas-v0.5.0...libveritas-v0.6.0) - 2026-12-27
+
+### Bug Fixes
+
+- *(deps)* [**breaking**] Bump risc0 to 3.2.0 and rebuild guest (GHSA-2hwm-f3w3-mqh4, GHSA-g6qg-9j8p-7j87)
+
 ## [0.5.0](https://github.com/spacesprotocol/libveritas/compare/libveritas_testutil-v0.4.6...libveritas_testutil-v0.5.0) - 2026-12-10
 
 ### Features
