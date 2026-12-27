@@ -3,7 +3,7 @@
 # Builds guest programs reproducibly using Docker and updates
 # the baked ELFs and image IDs in the veritas crate.
 #
-# Requirements: cargo-risczero 3.0.5, r0vm 3.0.5, Docker
+# Requirements: cargo-risczero 3.2.0, r0vm 3.2.0, Docker
 
 set -eo pipefail
 
@@ -68,6 +68,19 @@ pub const STEP_ID: [u32; 8] = ${STEP_U32};
 pub const FOLD_ELF: &[u8] = include_bytes!("../elfs/fold.bin");
 #[cfg(feature = "elf")]
 pub const STEP_ELF: &[u8] = include_bytes!("../elfs/step.bin");
+
+#[cfg(all(test, feature = "elf"))]
+mod tests {
+    use super::*;
+
+    // The baked ELFs must hash to the image IDs receipts are verified against.
+    #[test]
+    fn image_ids_match_elfs() {
+        let id = |elf| risc0_zkvm::compute_image_id(elf).unwrap();
+        assert_eq!(id(FOLD_ELF), FOLD_ID.into());
+        assert_eq!(id(STEP_ELF), STEP_ID.into());
+    }
+}
 EOF
 
 echo "Done."
